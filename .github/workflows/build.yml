@@ -44,27 +44,27 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential make autoconf automake libtool \
-            perl curl xz-utils unzip zip patch file binutils ccache
+            perl curl xz-utils unzip zip patch bison file binutils ccache
 
       - name: Cache musl-cross toolchain
         uses: actions/cache@v4
         with:
           path: build/.build/toolchains
-          key: musl-toolchains-${{ matrix.abi }}-${{ hashFiles('build/build.sh') }}
+          key: musl-toolchains-${{ matrix.abi }}-${{ hashFiles('build/versions.env', 'build/patch-musl.sh', 'build/patches/**') }}
 
       - name: Cache source tarballs
         uses: actions/cache@v4
         with:
           path: build/.build/src
-          key: sources-${{ hashFiles('build/build.sh') }}
+          key: sources-${{ hashFiles('build/versions.env') }}
 
       - name: Cache compiler objects (ccache)
         uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
-          key: ccache-${{ runner.os }}-${{ matrix.abi }}-${{ hashFiles('build/build.sh') }}-${{ github.run_id }}
+          key: ccache-${{ runner.os }}-${{ matrix.abi }}-${{ hashFiles('build/versions.env', 'build/build.sh', 'build/patches/**') }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ matrix.abi }}-${{ hashFiles('build/build.sh') }}-
+            ccache-${{ runner.os }}-${{ matrix.abi }}-${{ hashFiles('build/versions.env', 'build/build.sh', 'build/patches/**') }}-
 
       - name: Fetch upstream sources
         run: |

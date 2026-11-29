@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  build.sh — Cross-compile OpenSSH + OpenSSL + rsync using musl libc
+#  build.sh — Cross-compile static OpenSSH + Unix tools using musl libc
 #
 #  Why musl instead of Android NDK / Bionic?
 #    Bionic is incomplete: missing recallocarray, broken __sentinel__ headers,
 #    no proper utmp/lastlog. musl is full POSIX — no patches, no shims.
-#    Statically linked musl binaries run on any Android 5.0+ device.
+#    Statically linked musl binaries run on any 64-bit Android device.
 #
 #  Usage:
 #    bash build/build.sh all          # arm64-v8a + x86_64
@@ -16,7 +16,8 @@
 #    MAKE_JOBS=4 bash build/build.sh all   # limit parallelism
 #
 #  Host requirements (Linux / WSL2):
-#    apt install make autoconf perl curl xz-utils file
+#    apt install build-essential make autoconf perl curl xz-utils patch file bison
+#    (bison provides the yacc that tmux's configure requires)
 # =============================================================================
 set -euo pipefail
 
@@ -26,29 +27,30 @@ set -euo pipefail
 VERBOSE="${VERBOSE:-0}"
 MAKE_JOBS="${MAKE_JOBS:-$(nproc)}"
 MAKE_V=""
-[ "$VERBOSE" = "1" ] && {
-	MAKE_V="V=1"
-	set -x
-}
+if [ "$VERBOSE" = "1" ]; then
+    MAKE_V="V=1"
+    set -x
+fi
 
 # ---------------------------------------------------------------------------
-# ① Version pins
+# Directory layout & version pins
 # ---------------------------------------------------------------------------
-OPENSSL_VERSION="4.0.2"
-OPENSSH_VERSION="10.5p1"
-RSYNC_VERSION="3.5.0"
-ZLIB_VERSION="1.3.2"
-POPT_VERSION="1.19"
-NCURSES_VERSION="6.6"
-BASH_VERSION="5.3"
-LIBEVENT_VERSION="2.1.13-stable"
-TMUX_VERSION="3.7c"
-HTOP_VERSION="3.5.3"
-NANO_VERSION="9.2"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MODULE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+BUILD_DIR="$SCRIPT_DIR/.build"
+SRC_DIR="$BUILD_DIR/src"
+TC_DIR="$BUILD_DIR/toolchains"
+OUT_DIR="$SCRIPT_DIR/out"
+
+# shellcheck source=versions.env
+. "$SCRIPT_DIR/versions.env"
+
+mkdir -p "$SRC_DIR" "$TC_DIR" "$OUT_DIR"
 
 # ---------------------------------------------------------------------------
-# ② Source URLs
+# Source URLs
 # ---------------------------------------------------------------------------
+MUSL_CROSS_BASE="https://github.com/cross-tools/musl-cross/releases/download/${MUSL_CROSS_VERSION}"
 OPENSSL_URL="https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz"
 OPENSSH_URL="https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-${OPENSSH_VERSION}.tar.gz"
 RSYNC_URL="https://download.samba.org/pub/rsync/src/rsync-${RSYNC_VERSION}.tar.gz"
@@ -61,39 +63,27 @@ TMUX_URL="https://github.com/tmux/tmux/releases/download/${TMUX_VERSION}/tmux-${
 HTOP_URL="https://github.com/htop-dev/htop/releases/download/${HTOP_VERSION}/htop-${HTOP_VERSION}.tar.xz"
 NANO_URL="https://www.nano-editor.org/dist/v9/nano-${NANO_VERSION}.tar.gz"
 
-# Pre-built musl cross-compilers from musl.cc
-MUSL_CC_BASE="https://github.com/cross-tools/musl-cross/releases/download/20250929"
-
 # ---------------------------------------------------------------------------
-# ③ Directory layout
-# ---------------------------------------------------------------------------
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODULE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-BUILD_DIR="$SCRIPT_DIR/.build"
-SRC_DIR="$BUILD_DIR/src"
-TC_DIR="$BUILD_DIR/toolchains"
-OUT_DIR="$SCRIPT_DIR/out"
-
-mkdir -p "$SRC_DIR" "$TC_DIR" "$OUT_DIR"
-
-# ---------------------------------------------------------------------------
-# Distributed build: load distcc + ccache environment if prepared
-# Run build/setup-distcc.sh first to generate this file.
-# ---------------------------------------------------------------------------
-DISTCC_ENV="$SCRIPT_DIR/distcc.env"
-if [ -f "$DISTCC_ENV" ]; then
-	# shellcheck source=/dev/null
-	. "$DISTCC_ENV"
-	printf '[setup] distcc+ccache enabled — hosts: %s\n' "${DISTCC_HOSTS:-none}"
-	printf '[setup] make -j will use: %s slots\n' "${DISTCC_JOBS:-$MAKE_JOBS}"
-	# Honour DISTCC_JOBS unless the user already overrode MAKE_JOBS on the CLI
-	MAKE_JOBS="${DISTCC_JOBS:-$MAKE_JOBS}"
-fi
-
-# ---------------------------------------------------------------------------
-# ④ Helpers
+# Helpers
 # ---------------------------------------------------------------------------
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
+
+# Fail early and clearly if a host build tool is missing, instead of dying
+# half-way through (tmux's configure aborts with a bare "yacc not found").
+require_host_tools() {
+    local missing=() tool
+    for tool in gcc make perl curl tar patch ar ranlib; do
+        command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+    done
+    if ! command -v yacc >/dev/null 2>&1 && ! command -v bison >/dev/null 2>&1; then
+        missing+=("bison/yacc")
+    fi
+    if [ "${#missing[@]}" -gt 0 ]; then
+        log "ERROR: missing host build tool(s): ${missing[*]}" >&2
+        log "       Debian/Ubuntu: apt install build-essential make autoconf perl curl xz-utils patch file bison" >&2
+        return 1
+    fi
+}
 
 fetch() {
 	local url="$1" dest="$2"
@@ -107,7 +97,7 @@ fetch() {
 }
 
 # ---------------------------------------------------------------------------
-# ⑤ ABI mappings
+# ABI mappings
 # ---------------------------------------------------------------------------
 abi_to_triple() {
     case "$1" in
@@ -117,10 +107,10 @@ abi_to_triple() {
 }
 
 abi_to_openssl_target() {
-	case "$1" in
-	arm64-v8a) echo "linux-aarch64" ;;
-	x86_64) echo "linux-x86_64" ;;
-	esac
+    case "$1" in
+        arm64-v8a) echo "linux-aarch64" ;;
+        x86_64)    echo "linux-x86_64"  ;;
+    esac
 }
 
 abi_to_tc_tarball() {
@@ -131,45 +121,43 @@ abi_to_tc_tarball() {
 }
 
 # ---------------------------------------------------------------------------
-# ⑥ Download + extract musl toolchain (cached after first run)
+# Toolchain setup (cached after first run)
 # ---------------------------------------------------------------------------
 setup_toolchain() {
-	local ABI="$1"
-	local TRIPLE TARBALL TC_BIN
-	TRIPLE="$(abi_to_triple "$ABI")"
-	TARBALL="$(abi_to_tc_tarball "$ABI")"
-    # cross-tools/musl-cross extracts to <triple>/
+    local ABI="$1"
+    local TRIPLE TARBALL TC_BIN
+    TRIPLE="$(abi_to_triple "$ABI")"
+    TARBALL="$(abi_to_tc_tarball "$ABI")"
     TC_BIN="$TC_DIR/${TRIPLE}/bin"
 
-	if [ -d "$TC_BIN" ]; then
-		echo "$TC_BIN"
-		return 0
-	fi
+    if [ ! -d "$TC_BIN" ]; then
+        local DEST_TAR="$TC_DIR/$TARBALL"
+        fetch "${MUSL_CROSS_BASE}/${TARBALL}" "$DEST_TAR" >&2
+        log "Extracting musl toolchain ${MUSL_CROSS_VERSION} for $ABI (~75MB, once only)..." >&2
+        tar -xf "$DEST_TAR" -C "$TC_DIR" >&2
+    fi
 
-	local DEST_TAR="$TC_DIR/$TARBALL"
-	fetch "${MUSL_CC_BASE}/${TARBALL}" "$DEST_TAR" >&2
-	log "Extracting musl toolchain for $ABI (~80MB, once only)..." >&2
-	tar -xf "$DEST_TAR" -C "$TC_DIR" >&2
-	echo "$TC_BIN"
+    bash "$SCRIPT_DIR/patch-musl.sh" "$TRIPLE" "$TC_BIN" "$SRC_DIR" "$TC_DIR"
+    echo "$TC_BIN"
 }
 
 # ---------------------------------------------------------------------------
-# ⑦ Fetch all source tarballs up-front
+# Fetch all source tarballs up-front
 # ---------------------------------------------------------------------------
 fetch_sources() {
-	echo "=== Fetching sources ==="
-	fetch "$OPENSSL_URL" "$SRC_DIR/openssl-${OPENSSL_VERSION}.tar.gz"
-	fetch "$OPENSSH_URL" "$SRC_DIR/openssh-${OPENSSH_VERSION}.tar.gz"
-	fetch "$RSYNC_URL"   "$SRC_DIR/rsync-${RSYNC_VERSION}.tar.gz"
-	fetch "$ZLIB_URL"    "$SRC_DIR/zlib-${ZLIB_VERSION}.tar.gz"
-	fetch "$POPT_URL"    "$SRC_DIR/popt-${POPT_VERSION}.tar.gz"
-	fetch "$NCURSES_URL" "$SRC_DIR/ncurses-${NCURSES_VERSION}.tar.gz"
-	fetch "$BASH_URL"    "$SRC_DIR/bash-${BASH_VERSION}.tar.gz"
-	fetch "$LIBEVENT_URL" "$SRC_DIR/libevent-${LIBEVENT_VERSION}.tar.gz"
-	fetch "$TMUX_URL"     "$SRC_DIR/tmux-${TMUX_VERSION}.tar.gz"
-	fetch "$HTOP_URL"     "$SRC_DIR/htop-${HTOP_VERSION}.tar.xz"
-	fetch "$NANO_URL"     "$SRC_DIR/nano-${NANO_VERSION}.tar.gz"
-	echo ""
+    echo "=== Fetching sources ==="
+    fetch "$OPENSSL_URL"  "$SRC_DIR/openssl-${OPENSSL_VERSION}.tar.gz"
+    fetch "$OPENSSH_URL"  "$SRC_DIR/openssh-${OPENSSH_VERSION}.tar.gz"
+    fetch "$RSYNC_URL"    "$SRC_DIR/rsync-${RSYNC_VERSION}.tar.gz"
+    fetch "$ZLIB_URL"     "$SRC_DIR/zlib-${ZLIB_VERSION}.tar.gz"
+    fetch "$POPT_URL"     "$SRC_DIR/popt-${POPT_VERSION}.tar.gz"
+    fetch "$NCURSES_URL"  "$SRC_DIR/ncurses-${NCURSES_VERSION}.tar.gz"
+    fetch "$BASH_URL"     "$SRC_DIR/bash-${BASH_VERSION}.tar.gz"
+    fetch "$LIBEVENT_URL" "$SRC_DIR/libevent-${LIBEVENT_VERSION}.tar.gz"
+    fetch "$TMUX_URL"     "$SRC_DIR/tmux-${TMUX_VERSION}.tar.gz"
+    fetch "$HTOP_URL"     "$SRC_DIR/htop-${HTOP_VERSION}.tar.xz"
+    fetch "$NANO_URL"     "$SRC_DIR/nano-${NANO_VERSION}.tar.gz"
+    echo ""
 }
 
 # =============================================================================
@@ -192,25 +180,22 @@ build_for_abi() {
 	# writes CC=$(CROSS_COMPILE)${CC} into the Makefile, so if both are set
 	# the result is double-prefixed (e.g. aarch64-...-aarch64-...-gcc).
 	# CROSS_COMPILE is passed only via --cross-compile-prefix to perl Configure.
-	# If distcc wrappers exist, prepend them so every compiler invocation
-	# (including OpenSSL's perl Configure subshell) goes through ccache→distcc.
-	local CROSS_COMPILE_PFX="${TRIPLE}-"
-	if [ -n "${DISTCC_WRAPPER_PATH:-}" ] && [ -d "$DISTCC_WRAPPER_PATH" ]; then
-		export PATH="$DISTCC_WRAPPER_PATH:$TC_BIN:$PATH"
-	elif command -v ccache >/dev/null 2>&1; then
-		local CCACHE_WRAP_DIR="$WORK_DIR/ccache-wrappers"
-		mkdir -p "$CCACHE_WRAP_DIR"
-		for TOOL in gcc g++ cpp; do
-			cat > "$CCACHE_WRAP_DIR/${CROSS_COMPILE_PFX}${TOOL}" <<EOF
+    # If ccache is installed, wrap the cross-compilers for faster rebuilds.
+    local CROSS_COMPILE_PFX="${TRIPLE}-"
+    if command -v ccache >/dev/null 2>&1; then
+        local CCACHE_WRAP_DIR="$WORK_DIR/ccache-wrappers"
+        mkdir -p "$CCACHE_WRAP_DIR"
+        for TOOL in gcc g++ cpp; do
+            cat > "$CCACHE_WRAP_DIR/${CROSS_COMPILE_PFX}${TOOL}" <<EOF
 #!/bin/sh
 exec ccache "$TC_BIN/${CROSS_COMPILE_PFX}${TOOL}" "\$@"
 EOF
-			chmod +x "$CCACHE_WRAP_DIR/${CROSS_COMPILE_PFX}${TOOL}"
-		done
-		export PATH="$CCACHE_WRAP_DIR:$TC_BIN:$PATH"
-	else
-		export PATH="$TC_BIN:$PATH"
-	fi
+            chmod +x "$CCACHE_WRAP_DIR/${CROSS_COMPILE_PFX}${TOOL}"
+        done
+        export PATH="$CCACHE_WRAP_DIR:$TC_BIN:$PATH"
+    else
+        export PATH="$TC_BIN:$PATH"
+    fi
     export CC="${CROSS_COMPILE_PFX}gcc"
     export CXX="${CROSS_COMPILE_PFX}g++"
     export AR="${CROSS_COMPILE_PFX}ar"
@@ -257,7 +242,7 @@ EOF
 }
 
 # =============================================================================
-#  STAGE 1 — OpenSSL (static libcrypto + libssl)
+#  OpenSSL (static libcrypto + libssl)
 # =============================================================================
 build_openssl() {
 	local ABI="$1" WORK_DIR="$2" OPENSSL_INST="$3" OPENSSL_TARGET="$4" ABI_CFLAGS="$5" CROSS_PFX="$6"
@@ -275,14 +260,7 @@ build_openssl() {
 
 	# Pass --cross-compile-prefix instead of exporting CROSS_COMPILE env var.
 	# This prevents the double-prefix bug where the Makefile generates:
-	#   CC=$(CROSS_COMPILE)${CC}  →  aarch64-...-aarch64-...-gcc
-	# Unset all cross-tool env vars so OpenSSL derives them purely from the prefix.
-	CC_SAVED="$CC"
-	CXX_SAVED="$CXX"
-	AR_SAVED="$AR"
-	RANLIB_SAVED="$RANLIB"
-	NM_SAVED="$NM"
-
+	#   CC=$(CROSS_COMPILE)${CC}  ->  aarch64-...-aarch64-...-gcc
 	# Run Configure in a subshell so unsetting cross-tool vars never touches
 	# the parent shell — no save/restore needed, failure-safe by design.
 	( unset CC CXX AR RANLIB NM CROSS_COMPILE
@@ -319,7 +297,7 @@ build_openssl() {
 }
 
 # =============================================================================
-#  STAGE 2 — zlib (static libz)
+#  zlib (static libz)
 # =============================================================================
 build_zlib() {
     local ABI="$1" WORK_DIR="$2" ZLIB_INST="$3" ABI_CFLAGS="$4"
@@ -352,7 +330,7 @@ build_zlib() {
 }
 
 # =============================================================================
-#  STAGE 3 — popt (static libpopt, for rsync)
+#  popt (static libpopt, for rsync)
 # =============================================================================
 build_popt() {
     local ABI="$1" WORK_DIR="$2" POPT_INST="$3" ABI_CFLAGS="$4"
@@ -389,7 +367,7 @@ build_popt() {
 }
 
 # =============================================================================
-#  STAGE 4 — OpenSSH (sshd + ssh-keygen)
+#  OpenSSH (sshd + ssh-keygen)
 #  musl libc is full POSIX — zero Android patches needed.
 # =============================================================================
 build_openssh() {
@@ -484,7 +462,7 @@ build_openssh() {
 }
 
 # =============================================================================
-#  STAGE 5 — rsync
+#  rsync
 # =============================================================================
 build_rsync() {
     local ABI="$1" WORK_DIR="$2" POPT_INST="$3" ABI_CFLAGS="$4"
@@ -522,6 +500,7 @@ build_rsync() {
         --disable-acl-support \
         --disable-xattr-support \
         --disable-iconv \
+        --disable-idn \
         --disable-md2man \
         --disable-simd \
 		--disable-roll-simd \
@@ -545,14 +524,7 @@ build_rsync() {
 }
 
 # =============================================================================
-#  STAGE 6 — bash (interactive login shell for SSH sessions)
-#  --without-bash-malloc: Android's /proc/sys/vm layout makes sbrk unreliable;
-#  using the system allocator (musl's) is safer and smaller.
-#  --disable-nls: strips locale/gettext deps, ~200 KB saving.
-#  --without-curses: no readline/terminfo needed for a minimal login shell.
-# =============================================================================
-# =============================================================================
-#  STAGE 5.5 — ncurses (static libncurses, for bash readline)
+#  ncurses (static libncursesw for bash, nano, htop, tmux)
 # =============================================================================
 build_ncurses() {
     local ABI="$1" WORK_DIR="$2" NCURSES_INST="$3" ABI_CFLAGS="$4"
@@ -617,11 +589,11 @@ build_ncurses() {
 }
 
 # =============================================================================
-#  STAGE 6 — bash (interactive login shell for SSH sessions)
+#  bash (interactive login shell for SSH sessions)
 #  --without-bash-malloc: Android's /proc/sys/vm layout makes sbrk unreliable;
 #  using the system allocator (musl's) is safer and smaller.
 #  --disable-nls: strips locale/gettext deps, ~200 KB saving.
-#  --without-curses: no readline/terminfo needed for a minimal login shell.
+#  --with-curses: links static libncursesw for readline/terminfo support.
 # =============================================================================
 build_bash() {
 	local ABI="$1" WORK_DIR="$2" NCURSES_INST="$3" ABI_CFLAGS="$4"
@@ -665,7 +637,7 @@ build_bash() {
 }
 
 # =============================================================================
-#  STAGE 7 — nano (statically compiled user-friendly text editor)
+#  nano (statically compiled user-friendly text editor)
 # =============================================================================
 build_nano() {
 	local ABI="$1" WORK_DIR="$2" NCURSES_INST="$3" ABI_CFLAGS="$4"
@@ -706,7 +678,7 @@ build_nano() {
 }
 
 # =============================================================================
-#  STAGE 8 — htop (statically compiled interactive process viewer)
+#  htop (statically compiled interactive process viewer)
 # =============================================================================
 build_htop() {
 	local ABI="$1" WORK_DIR="$2" NCURSES_INST="$3" ABI_CFLAGS="$4"
@@ -746,7 +718,7 @@ build_htop() {
 }
 
 # =============================================================================
-#  STAGE 9 — libevent (static intermediate dependency for tmux)
+#  libevent (static intermediate dependency for tmux)
 # =============================================================================
 build_libevent() {
 	local ABI="$1" WORK_DIR="$2" LIBEVENT_INST="$3" ABI_CFLAGS="$4"
@@ -784,7 +756,7 @@ build_libevent() {
 }
 
 # =============================================================================
-#  STAGE 10 — tmux (statically compiled terminal multiplexer)
+#  tmux (statically compiled terminal multiplexer)
 # =============================================================================
 build_tmux() {
 	local ABI="$1" WORK_DIR="$2" NCURSES_INST="$3" LIBEVENT_INST="$4" ABI_CFLAGS="$5"
@@ -832,6 +804,9 @@ build_tmux() {
 # =============================================================================
 ABIS=()
 case "${1:-all}" in
+    all|arm64|arm64-v8a|x86_64|compile) require_host_tools || exit 1 ;;
+esac
+case "${1:-all}" in
 all)
     fetch_sources
     ABIS=(arm64-v8a x86_64)
@@ -870,7 +845,7 @@ cleanall)
     log "Purging all local builds, config caches, and toolchain artifacts..."
     [ -d "$BUILD_DIR" ] && chmod -R u+w "$BUILD_DIR" 2>/dev/null || true
     [ -d "$OUT_DIR" ] && chmod -R u+w "$OUT_DIR" 2>/dev/null || true
-    rm -rf "$BUILD_DIR" "$OUT_DIR" config.cache config.status "$SCRIPT_DIR/distcc.env"
+    rm -rf "$BUILD_DIR" "$OUT_DIR" config.cache config.status
     if command -v ccache >/dev/null 2>&1; then
         ccache -C
     fi

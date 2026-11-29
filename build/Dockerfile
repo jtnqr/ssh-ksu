@@ -2,8 +2,7 @@
 # Dockerfile — ssh-ksu cross-compilation environment (Hardened & Optimized)
 # =============================================================================
 # Builds a reproducible Linux environment with:
-#   - Build-time dependencies (ccache, make, autoconf, perl, etc.)
-#   - Fully pruned unused Android NDK
+#   - Build-time dependencies (ccache, make, autoconf, perl, patch, etc.)
 #   - Non-root unprivileged container safety
 #
 # Usage (from the ssh-ksu/ root):
@@ -40,6 +39,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 \
         git \
         ccache \
+        bison \
+        byacc \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
