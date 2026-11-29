@@ -16,7 +16,7 @@ MODDIR="${0%/*}"
 SSH_DIR="/data/adb/ssh"
 
 # ---------------------------------------------------------------------------
-# 1. Create the persistent directories if absent.
+# Create the persistent directories if absent.
 # ---------------------------------------------------------------------------
 [ -d "$SSH_DIR" ] || mkdir -p "$SSH_DIR"
 
@@ -26,16 +26,15 @@ chmod 700  "$SSH_DIR"
 chcon u:object_r:system_file:s0 "$SSH_DIR"
 
 # Create the user home and .ssh directories
-mkdir -p "$SSH_DIR/home/.ssh"
+mkdir -p "$SSH_DIR/home/.ssh" "$SSH_DIR/home/.tmp"
 chown -R 0:0 "$SSH_DIR/home"
-chmod 700 "$SSH_DIR/home"
-chmod 700 "$SSH_DIR/home/.ssh"
+chmod 700 "$SSH_DIR/home" "$SSH_DIR/home/.ssh" "$SSH_DIR/home/.tmp"
 chcon -R u:object_r:system_file:s0 "$SSH_DIR/home"
 
 
 # ---------------------------------------------------------------------------
-# 3. Harden existing host key permissions (no-op on first boot).
-#    Keys are generated later (service.sh / boot-completed.sh).
+# Harden existing host key permissions (no-op on first boot).
+# Keys are generated later (service.sh / boot-completed.sh).
 # ---------------------------------------------------------------------------
 for KEY in "$SSH_DIR/ssh_host_rsa_key" "$SSH_DIR/ssh_host_ed25519_key"; do
     [ -f "$KEY" ] || continue
@@ -45,16 +44,14 @@ for KEY in "$SSH_DIR/ssh_host_rsa_key" "$SSH_DIR/ssh_host_ed25519_key"; do
 done
 
 for PUB in "$SSH_DIR/ssh_host_rsa_key.pub" "$SSH_DIR/ssh_host_ed25519_key.pub"; do
-    [ -f "$PUB" ] && {
-        chown 0:0 "$PUB"
-        chmod 644 "$PUB"
-        chcon u:object_r:system_file:s0 "$PUB"
-    }
+    [ -f "$PUB" ] || continue
+    chown 0:0 "$PUB"
+    chmod 644 "$PUB"
+    chcon u:object_r:system_file:s0 "$PUB"
 done
 
 # ---------------------------------------------------------------------------
-# 4. Handle authorized_keys path and migration.
-#    Migrates legacy keys to /data/adb/ssh/home/.ssh/authorized_keys
+# Handle authorized_keys path and legacy migration.
 # ---------------------------------------------------------------------------
 if [ -f "$SSH_DIR/authorized_keys" ]; then
     mv "$SSH_DIR/authorized_keys" "$SSH_DIR/home/.ssh/authorized_keys" 2>/dev/null
@@ -68,8 +65,7 @@ chmod 600 "$SSH_DIR/home/.ssh/authorized_keys"
 chcon u:object_r:system_file:s0 "$SSH_DIR/home/.ssh/authorized_keys"
 
 # ---------------------------------------------------------------------------
-# 5. Deploy sshd_config only on first install (preserve user edits later).
-#    If the file exists but still points to legacy keys, dynamically migrate it.
+# Deploy sshd_config on first install (preserve user edits later).
 # ---------------------------------------------------------------------------
 if [ ! -f "$SSH_DIR/sshd_config" ]; then
     cp "$MODDIR/sshd_config" "$SSH_DIR/sshd_config"
@@ -77,16 +73,13 @@ if [ ! -f "$SSH_DIR/sshd_config" ]; then
     chmod 600 "$SSH_DIR/sshd_config"
     chcon u:object_r:system_file:s0 "$SSH_DIR/sshd_config"
 else
-    # Upgrading users: dynamically relocate keys path without wiping other configs
     if grep -q "/data/adb/ssh/authorized_keys" "$SSH_DIR/sshd_config"; then
         sed -i 's|/data/adb/ssh/authorized_keys|/data/adb/ssh/home/.ssh/authorized_keys|g' "$SSH_DIR/sshd_config"
     fi
 fi
 
 # ---------------------------------------------------------------------------
-# 6. Deploy bash login profile — only on first install (preserve user edits).
-#    bash reads ~/.bash_profile for login shells; $HOME is /data/adb/ssh/home.
-#    If the profile exists but exports the legacy HOME, dynamically migrate it.
+# Deploy bash login profile on first install (preserve user edits).
 # ---------------------------------------------------------------------------
 if [ -f "$SSH_DIR/.bash_profile" ]; then
     mv "$SSH_DIR/.bash_profile" "$SSH_DIR/home/.bash_profile" 2>/dev/null

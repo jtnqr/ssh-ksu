@@ -18,19 +18,25 @@ echo -e "${W}===================================================================
 echo -e "${W}  ssh-ksu QA Test Suite${N}"
 echo -e "${W}=============================================================================${N}"
 
-# 1. Syntax Check (Linting)
-log_info "1. Running shell syntax verification..."
-for script in service.sh boot-completed.sh action.sh customize.sh uninstall.sh build/build.sh; do
-    if bash -n "$script" 2>/dev/null; then
-        log_pass "$script syntax is valid."
+# Syntax Check (Linting)
+log_info "Running shell syntax verification..."
+for script in post-fs-data.sh service.sh boot-completed.sh action.sh customize.sh uninstall.sh etc/common.sh etc/ksu-status; do
+    if sh -n "$script" 2>/dev/null; then
+        log_pass "$script POSIX sh syntax is valid."
     else
-        log_fail "$script has syntax errors!"
+        log_fail "$script has POSIX sh syntax errors!"
+    fi
+done
+for script in build/build.sh build/patch-musl.sh build/verify.sh pack.sh tests/run_tests.sh; do
+    if bash -n "$script" 2>/dev/null; then
+        log_pass "$script bash syntax is valid."
+    else
+        log_fail "$script has bash syntax errors!"
     fi
 done
 
-# 2. Configuration & Path Consistency Checks
-log_info "2. Checking configuration and path consistency..."
-# Check module.prop
+# Configuration & Path Consistency Checks
+log_info "Checking configuration and path consistency..."
 if [ -f module.prop ]; then
     if grep -q "^id=ssh-ksu" module.prop; then
         log_pass "module.prop 'id' is correct."
@@ -41,54 +47,62 @@ else
     log_fail "module.prop missing."
 fi
 
-# Check shell path consistency
-log_info "Checking default shell configuration consistency..."
+log_info "Checking default shell, home, and daemon configuration consistency..."
 SSHD_SHELL_PATH="/data/adb/modules/ssh-ksu/system/bin/bash"
+SSHD_HOME_PATH="/data/adb/ssh/home"
 
-# Verify build.sh default shell replacement
 if grep -q "$SSHD_SHELL_PATH" build/build.sh; then
     log_pass "build.sh has default shell path matching module directory."
 else
     log_fail "build.sh has incorrect default shell path!"
 fi
 
-# Verify passwd files default shell
+if grep -q "$SSHD_SHELL_PATH" etc/common.sh; then
+    log_pass "etc/common.sh uses correct default shell path."
+else
+    log_fail "etc/common.sh uses incorrect default shell path!"
+fi
+
+if grep -q "$SSHD_HOME_PATH" etc/common.sh; then
+    log_pass "etc/common.sh uses correct home directory path."
+else
+    log_fail "etc/common.sh uses incorrect home directory path!"
+fi
+
+if grep -q 'SSHD_BIN.*-f.*-D -e' etc/common.sh; then
+    log_pass "etc/common.sh sshd invocation uses unified -e logging flag."
+else
+    log_fail "etc/common.sh sshd invocation is missing the -e logging flag!"
+fi
+
 for script in service.sh boot-completed.sh action.sh; do
-    if grep -q "$SSHD_SHELL_PATH" "$script"; then
-        log_pass "$script passwd generation uses correct shell path."
+    if grep -q 'etc/common.sh' "$script"; then
+        log_pass "$script sources shared etc/common.sh."
     else
-        log_fail "$script passwd generation uses incorrect shell path!"
+        log_fail "$script does not source etc/common.sh!"
     fi
 done
 
-# Verify passwd files home directory structure
-SSHD_HOME_PATH="/data/adb/ssh/home"
-for script in service.sh boot-completed.sh action.sh; do
-    if grep -q "$SSHD_HOME_PATH" "$script"; then
-        log_pass "$script passwd generation uses correct home directory path."
-    else
-        log_fail "$script passwd generation uses incorrect home directory path!"
-    fi
-done
-
-# Verify unified -e standard error logging flag in sshd execution
-for script in service.sh boot-completed.sh action.sh; do
-    if grep -q "SSHD_BIN.*-f.*-D -e" "$script"; then
-        log_pass "$script execution uses unified -e logging flag."
-    else
-        log_fail "$script execution is missing the -e logging flag!"
-    fi
-done
-
-# Verify watchdog startup delay in boot-completed.sh
 if grep -q "sleep 10" boot-completed.sh; then
     log_pass "boot-completed.sh contains watchdog settle delay."
 else
     log_fail "boot-completed.sh is missing the watchdog settle delay!"
 fi
 
-# 3. Mount Namespace Workaround (Integration Test in User Namespace)
-log_info "3. Testing mount namespace workaround..."
+if grep -q "export TMUX_TMPDIR=" etc/profile && grep -q "TMUX_TMPDIR=" sshd_config; then
+    log_pass "etc/profile and sshd_config configure TMPDIR/TMUX_TMPDIR for tmux."
+else
+    log_fail "TMPDIR/TMUX_TMPDIR missing in etc/profile or sshd_config!"
+fi
+
+if ! grep -q "allow su self " sepolicy.rule; then
+    log_pass "sepolicy.rule uses Magisk/KSU-compatible explicit 'su' target."
+else
+    log_fail "sepolicy.rule contains 'self' target (rejected by magiskpolicy)!"
+fi
+
+# Mount Namespace Workaround (Integration Test in User Namespace)
+log_info "Testing mount namespace workaround..."
 
 # Check if unshare is permitted in this environment
 CAN_UNSHARE=1

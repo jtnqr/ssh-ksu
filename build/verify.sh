@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# verify.sh — Post-build sanity checks for sshd and ssh-keygen binaries
+# verify.sh — Post-build sanity checks for all static ssh-ksu binaries
 # =============================================================================
 # Usage: bash verify.sh [arm64|x86_64|all]   (default: arm64)
 # Run this after build.sh completes to confirm the output is correct.
@@ -13,21 +13,25 @@ TARGET="${1:-arm64-v8a}"
 
 check_abi() {
     local ABI="$1"
-    local SSHD="$OUT_DIR/$ABI/sshd"
-    local KEYGEN="$OUT_DIR/$ABI/ssh-keygen"
-    local RSYNC="$OUT_DIR/$ABI/rsync"
-    local SFTP="$OUT_DIR/$ABI/sftp-server"
-	local BASH="$OUT_DIR/$ABI/bash"
-    local NANO="$OUT_DIR/$ABI/nano"
-    local HTOP="$OUT_DIR/$ABI/htop"
-    local TMUX="$OUT_DIR/$ABI/tmux"
+    local BINS=(
+        "$OUT_DIR/$ABI/sshd"
+        "$OUT_DIR/$ABI/sshd-session"
+        "$OUT_DIR/$ABI/sshd-auth"
+        "$OUT_DIR/$ABI/ssh-keygen"
+        "$OUT_DIR/$ABI/sftp-server"
+        "$OUT_DIR/$ABI/rsync"
+        "$OUT_DIR/$ABI/bash"
+        "$OUT_DIR/$ABI/nano"
+        "$OUT_DIR/$ABI/htop"
+        "$OUT_DIR/$ABI/tmux"
+    )
     local PASS=0 FAIL=0
 
     echo ""
     echo "=== Verifying $ABI ==="
 
-    # 1. Files exist
-    for BIN in "$SSHD" "$KEYGEN" "$RSYNC" "$SFTP" "$BASH" "$NANO" "$HTOP" "$TMUX"; do
+    # Files exist
+    for BIN in "${BINS[@]}"; do
         if [ -f "$BIN" ]; then
             echo "[PASS] Exists: $(basename "$BIN")"
             PASS=$((PASS+1))
@@ -37,8 +41,8 @@ check_abi() {
         fi
     done
 
-    # 2. ELF architecture check
-    for BIN in "$SSHD" "$KEYGEN" "$RSYNC" "$SFTP" "$BASH" "$NANO" "$HTOP" "$TMUX"; do
+    # ELF architecture check
+    for BIN in "${BINS[@]}"; do
         [ ! -f "$BIN" ] && continue
         INFO="$(file "$BIN")"
         case "$ABI" in
@@ -63,8 +67,8 @@ check_abi() {
         esac
     done
 
-    # 3. Static linkage check (critical — dynamic bins will fail on device)
-    for BIN in "$SSHD" "$KEYGEN" "$RSYNC" "$SFTP" "$BASH" "$NANO" "$HTOP" "$TMUX"; do
+    # Static linkage check (critical — dynamic bins will fail on device)
+    for BIN in "${BINS[@]}"; do
         [ ! -f "$BIN" ] && continue
         if file "$BIN" | grep -q "statically linked"; then
             echo "[PASS] Statically linked: $(basename "$BIN")"
@@ -72,12 +76,11 @@ check_abi() {
         else
             echo "[WARN] NOT statically linked: $(basename "$BIN")"
             echo "       This binary requires shared libs — may fail on device!"
-            # Not a hard fail — some builds link libdl dynamically (OK)
         fi
     done
 
-    # 4. No Termux/non-system RPATH
-    for BIN in "$SSHD" "$KEYGEN" "$RSYNC" "$SFTP" "$BASH" "$NANO" "$HTOP" "$TMUX"; do
+    # No Termux/non-system RPATH
+    for BIN in "${BINS[@]}"; do
         [ ! -f "$BIN" ] && continue
         if readelf -d "$BIN" 2>/dev/null | grep -qiE "(RPATH|RUNPATH)"; then
             RPATH="$(readelf -d "$BIN" | grep -iE "(RPATH|RUNPATH)")"
@@ -90,8 +93,8 @@ check_abi() {
         fi
     done
 
-    # 5. File size sanity (binaries should be >100KB after static link)
-    for BIN in "$SSHD" "$KEYGEN" "$RSYNC" "$SFTP" "$BASH" "$NANO" "$HTOP" "$TMUX"; do
+    # File size sanity (binaries should be >100KB after static link)
+    for BIN in "${BINS[@]}"; do
         [ ! -f "$BIN" ] && continue
         SIZE="$(stat -c%s "$BIN" 2>/dev/null || stat -f%z "$BIN")"
         if [ "$SIZE" -gt 102400 ]; then

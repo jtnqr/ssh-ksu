@@ -1,16 +1,23 @@
 #!/system/bin/sh
-# customize.sh
-# Sourced by KernelSU during module installation (not executed directly).
-# Runs in BusyBox ash with Standalone Mode enabled.
-# Available variables: $MODPATH, $ARCH, $API, $IS64BIT, $KSU, $KSU_VER
+# customize.sh — Sourced by KernelSU/Magisk during module installation.
+# Runs in BusyBox ash (Standalone Mode).
+# Available variables: $MODPATH, $ARCH, $API, $IS64BIT, $KSU/$KSU_VER, $MAGISK_VER
+
+if [ -n "${KSU:-}" ]; then
+    ROOT_MGR="KernelSU ${KSU_VER:-unknown}"
+elif [ -n "${MAGISK_VER:-}" ]; then
+    ROOT_MGR="Magisk ${MAGISK_VER}"
+else
+    ROOT_MGR="unknown"
+fi
 
 ui_print "--------------------------------------------"
-ui_print "  ssh-ksu: OpenSSH + rsync for KernelSU"
+ui_print "  ssh-ksu: OpenSSH + Unix tools for Android"
 ui_print "--------------------------------------------"
 ui_print ""
 ui_print "  Architecture : $ARCH"
 ui_print "  Android API  : $API"
-ui_print "  KernelSU ver : $KSU_VER"
+ui_print "  Root manager : $ROOT_MGR"
 ui_print ""
 
 # ---------------------------------------------------------------------------
@@ -56,18 +63,18 @@ set_perm "$MODPATH/action.sh"        root root 0700 "u:object_r:system_file:s0"
 set_perm "$MODPATH/uninstall.sh"     root root 0700 "u:object_r:system_file:s0"
 set_perm "$MODPATH/module.prop"      root root 0644 "u:object_r:system_file:s0"
 set_perm "$MODPATH/sshd_config"      root root 0600 "u:object_r:system_file:s0"
+set_perm "$MODPATH/etc/common.sh"    root root 0644 "u:object_r:system_file:s0"
 set_perm "$MODPATH/etc/profile"      root root 0644 "u:object_r:system_file:s0"
 
 # ---------------------------------------------------------------------------
-# Metamodule notice.
-# The system/ directory (sshd, ssh-keygen, rsync) is only added to $PATH
-# if a metamodule such as meta-overlayfs is installed. The sshd daemon
-# itself works regardless (service.sh uses an absolute $MODDIR path).
+# Metamodule notice (KernelSU only; Magisk uses Magic Mount automatically).
 # ---------------------------------------------------------------------------
-ui_print ""
-ui_print "  NOTE: To use rsync/ssh-keygen from $PATH, install"
-ui_print "        a KernelSU metamodule (e.g. meta-overlayfs)."
-ui_print "  sshd works without a metamodule."
+if [ -n "${KSU:-}" ]; then
+    ui_print ""
+    ui_print "  NOTE: To use rsync/ssh-keygen from \$PATH, install"
+    ui_print "        a KernelSU metamodule (e.g. meta-overlayfs)."
+    ui_print "  sshd works without a metamodule."
+fi
 ui_print ""
 ui_print "  On first boot, host keys are generated in:"
 ui_print "    /data/adb/ssh/"

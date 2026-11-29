@@ -3,11 +3,11 @@
 # pack.sh — Build and package the ssh-ksu KernelSU/Magisk module ZIP
 # =============================================================================
 # Usage:
-#   bash pack.sh [--version v1.2.0] [--no-verify] [--arch arm64|x86_64|all]
+#   bash pack.sh [--version 1.2.0] [--no-verify] [--arch arm64|x86_64|all]
 #
 # Output:
-#   release/ssh-ksu-v1.0.0.zip      ← flashable module ZIP
-#   release/ssh-ksu-v1.0.0.zip.sha256
+#   release/ssh-ksu-<version>.zip
+#   release/ssh-ksu-<version>.zip.sha256
 #
 # Requirements: zip, sha256sum (or shasum on macOS), awk, sed
 # =============================================================================
@@ -27,16 +27,22 @@ ARCH_FILTER="arm64-v8a"   # default: primary ABI only in the ZIP
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --version)  OVERRIDE_VERSION="$2"; shift 2 ;;
+        --version)   OVERRIDE_VERSION="$2"; shift 2 ;;
         --no-verify) SKIP_VERIFY=true; shift ;;
-        --arch)     ARCH_FILTER="$2"; shift 2 ;;
+        --arch)      ARCH_FILTER="$2"; shift 2 ;;
         -h|--help)
-            echo "Usage: $0 [--version v1.x.x] [--no-verify] [--arch arm64|x86_64|all]"
+            echo "Usage: $0 [--version 1.x.x] [--no-verify] [--arch arm64|x86_64|all]"
             exit 0
             ;;
         *) echo "[ERROR] Unknown argument: $1"; exit 1 ;;
     esac
 done
+
+case "$ARCH_FILTER" in
+    arm64|arm64-v8a) ARCH_FILTER="arm64-v8a" ;;
+    x86_64|all)      ;;
+    *) echo "[ERROR] Unknown arch: $ARCH_FILTER (expected: arm64, x86_64, all)"; exit 1 ;;
+esac
 
 # ---------------------------------------------------------------------------
 # Read version from module.prop (authoritative source of truth)
@@ -75,23 +81,6 @@ echo "╚═══════════════════════�
 echo ""
 
 # ---------------------------------------------------------------------------
-# Validate binaries exist and are built
-# ---------------------------------------------------------------------------
-validate_binaries() {
-    local ABI="$1"
-    local MISSING=0
-    for BIN in sshd sshd-session sshd-auth ssh-keygen rsync sftp-server bash nano htop tmux; do
-        local BIN_PATH="$BUILD_DIR/out/$ABI/$BIN"
-        if [ ! -f "$BIN_PATH" ]; then
-            echo "[ERROR] Missing binary: $BIN_PATH"
-            echo "        Run: bash build/build.sh $ABI"
-            MISSING=1
-        fi
-    done
-    return $MISSING
-}
-
-# ---------------------------------------------------------------------------
 # Run verify.sh unless --no-verify was passed
 # ---------------------------------------------------------------------------
 if [ "$SKIP_VERIFY" = false ] && [ -f "$BUILD_DIR/verify.sh" ]; then
@@ -118,7 +107,8 @@ REQUIRED_FILES=(
     "customize.sh"
     "sshd_config"
     "sepolicy.rule"
-	"webroot/index.html"
+    "webroot/index.html"
+    "etc/common.sh"
     "etc/profile"
     "etc/ksu-status"
 )
@@ -172,6 +162,7 @@ install -m 644 "$SCRIPT_DIR/sepolicy.rule"     "$STAGE_DIR/sepolicy.rule"
 
 # ── Scripts & Configs ──────────────────────────────────────────────────────
 mkdir -p "$STAGE_DIR/etc"
+install -m 644 "$SCRIPT_DIR/etc/common.sh"     "$STAGE_DIR/etc/common.sh"
 install -m 644 "$SCRIPT_DIR/etc/profile"       "$STAGE_DIR/etc/profile"
 
 # ── Binaries ───────────────────────────────────────────────────────────────
@@ -283,7 +274,8 @@ echo "║  File:     release/$ZIP_NAME"
 echo "║  Size:     $ZIP_SIZE"
 echo "║  SHA-256:  $CHECKSUM"
 echo "║"
-echo "║  Flash via KernelSU Manager or:"
-echo "║    adb push release/$ZIP_NAME /sdcard/"
-echo "║    adb shell ksud module install /sdcard/$ZIP_NAME"
+echo "║  Flash via KernelSU/Magisk Manager or:"
+echo "║    adb push release/$ZIP_NAME /data/local/tmp/"
+echo "║    adb shell ksud module install /data/local/tmp/$ZIP_NAME"
+echo "║    adb shell su -c 'magisk --install-module /data/local/tmp/$ZIP_NAME'"
 echo "╚════════════════════════════════════════════════════════════════╝"
