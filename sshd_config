@@ -49,6 +49,11 @@ AllowTcpForwarding      no
 PrintMotd               no
 UseDNS                  no
 
+# --- Environment ------------------------------------------------------
+# Android lacks /tmp; provide a writable temp/socket dir for tmux and CLI tools
+# in both interactive and non-login SSH sessions.
+SetEnv                  TMPDIR=/data/adb/ssh/home/.tmp TMUX_TMPDIR=/data/adb/ssh/home/.tmp
+
 # --- Subsystems -------------------------------------------------------
 # sftp-server path on AOSP / LineageOS builds.
 Subsystem sftp internal-sftp

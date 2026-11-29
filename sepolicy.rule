@@ -1,7 +1,7 @@
 # sepolicy.rule — ssh-ksu
-# Loaded automatically by KernelSU at boot (no runtime magiskpolicy call needed).
-# Rules are scoped to the 'su' domain (the KernelSU/Magisk root process domain)
-# instead of the wildcard '*' used previously.
+# Loaded automatically by KernelSU/Magisk at boot.
+# Rules are scoped to the 'su' domain using explicit target 'su' (instead of
+# 'self') so both ksud sepolicy and magiskpolicy accept the file without errors.
 #
 # Why these rules are needed:
 #   Port 22 is a privileged port (<1024). Android's SELinux policy normally
@@ -9,12 +9,12 @@
 #   sys_chroot for privilege-separation sandboxing.
 
 # --- Capabilities (scoped to su domain, not every domain) ------------------
-allow su self capability { net_bind_service sys_chroot dac_override dac_read_search }
+allow su su capability { net_bind_service sys_chroot dac_override dac_read_search }
 
 # --- TCP socket operations for sshd ----------------------------------------
 allow su port tcp_socket name_bind
 allow su node tcp_socket node_bind
-allow su self tcp_socket { create bind accept listen read write }
+allow su su tcp_socket { create bind accept listen read write }
 
 # --- Allow forked sshd child processes to execute under su -----------------
 allow su su process { fork }

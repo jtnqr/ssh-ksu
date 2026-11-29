@@ -1,6 +1,6 @@
-# /data/adb/ssh/profile — bash login profile for SSH sessions
+# /data/adb/ssh/home/.bash_profile — bash login profile for SSH sessions
 # Deployed on first install by post-fs-data.sh.
-# Edit freely; updates to the module will not overwrite this file.
+# Edit freely; module updates will not overwrite this file.
 
 # ---------------------------------------------------------------------------
 # Path
@@ -11,6 +11,9 @@ export PATH=/data/adb/modules/ssh-ksu/system/bin:/system/bin:/system/xbin:/data/
 # Environment
 # ---------------------------------------------------------------------------
 export HOME=/data/adb/ssh/home
+export TMPDIR="$HOME/.tmp"
+export TMUX_TMPDIR="$TMPDIR"
+mkdir -p "$TMPDIR" 2>/dev/null || true
 # Normalize exotic terminal types (ghostty, kitty, alacritty) to xterm-256color
 # so static ncurses compiled fallbacks always match
 case "$TERM" in
