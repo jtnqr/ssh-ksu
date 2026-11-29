@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-29
+
+### Security
+- Patch `musl 1.2.6` `regcomp` overflow (CVE-2026-107891) during toolchain build.
+- Update OpenSSH to 10.6p2 (fixes no-PAM `musl` auth bypass), OpenSSL to 4.1.0, and zlib to 1.4.
+
+### Changed
+- Update bundled tools: rsync 3.5.2, tmux 3.8, nano 9.3.
+- Rebuild all binaries with `musl-cross` 20261001 (GCC 16.2, musl 1.2.6).
+- Refactor module lifecycle scripts onto shared `etc/common.sh` and separate build version pins (`build/versions.env`) and musl patching (`build/patch-musl.sh`).
+- Bump `versionCode` to 4.
+
+### Fixed
+- Export `TMPDIR` and `TMUX_TMPDIR` in `sshd_config` and `etc/profile` so `tmux` works out of the box on Android.
+- Generate RSA-4096 host key in background on Magisk (which does not run `boot-completed.sh`) and fix `sepolicy.rule` compatibility with `magiskpolicy`.
+
 ## [1.1.1] - 2026-09-23
 
 ### Changed
@@ -44,7 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Statically linked musl toolchain bundling `sshd`, `bash`, `tmux`, `htop`, `nano`, and `rsync`.
 - WebUI dashboard for daemon lifecycle management and public key injection.
 
-[Unreleased]: https://github.com/jtnqr/ssh-ksu/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/jtnqr/ssh-ksu/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/jtnqr/ssh-ksu/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/jtnqr/ssh-ksu/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/jtnqr/ssh-ksu/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/jtnqr/ssh-ksu/compare/v1.0.0...v1.0.1
