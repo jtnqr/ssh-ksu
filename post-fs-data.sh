@@ -76,6 +76,9 @@ else
     if grep -q "/data/adb/ssh/authorized_keys" "$SSH_DIR/sshd_config"; then
         sed -i 's|/data/adb/ssh/authorized_keys|/data/adb/ssh/home/.ssh/authorized_keys|g' "$SSH_DIR/sshd_config"
     fi
+    if ! grep -q "TMUX_TMPDIR" "$SSH_DIR/sshd_config"; then
+        printf '\nSetEnv                  TMPDIR=/data/adb/ssh/home/.tmp TMUX_TMPDIR=/data/adb/ssh/home/.tmp\n' >> "$SSH_DIR/sshd_config"
+    fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -98,5 +101,9 @@ else
     # Ensure module binaries path is in PATH
     if ! grep -q "/data/adb/modules/ssh-ksu/system/bin" "$SSH_DIR/home/.bash_profile"; then
         sed -i 's|export PATH=|export PATH=/data/adb/modules/ssh-ksu/system/bin:|g' "$SSH_DIR/home/.bash_profile"
+    fi
+    # Ensure TMPDIR/TMUX_TMPDIR are exported for tmux on Android
+    if ! grep -q "TMUX_TMPDIR" "$SSH_DIR/home/.bash_profile"; then
+        printf '\nexport TMPDIR="$HOME/.tmp"\nexport TMUX_TMPDIR="$TMPDIR"\nmkdir -p "$TMPDIR" 2>/dev/null || true\n' >> "$SSH_DIR/home/.bash_profile"
     fi
 fi
