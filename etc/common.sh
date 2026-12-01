@@ -69,6 +69,11 @@ generate_host_key() {
     write_musl_passwd "$_tmp_pw"
 
     unshare -m sh -c "
+        # A new namespace can still inherit shared mount propagation.
+        mount --make-rprivate / || {
+            echo 'ssh-keygen: cannot isolate mount propagation' >&2
+            exit 1
+        }
         mkdir -p /dev/etc /dev/etc_upper /dev/etc_work
         cp -f \"$_tmp_pw\" /dev/etc_upper/passwd 2>/dev/null
         if mount -t overlay overlay -o lowerdir=/system/etc,upperdir=/dev/etc_upper,workdir=/dev/etc_work /system/etc 2>/dev/null; then
@@ -103,6 +108,11 @@ launch_sshd_daemon() {
     write_musl_passwd "$SSH_DIR/passwd"
 
     unshare -m sh -c "
+        # Keep both the overlay and the tmpfs fallback out of Android's namespace.
+        mount --make-rprivate / || {
+            echo 'sshd: cannot isolate mount propagation' >&2
+            exit 1
+        }
         mkdir -p /dev/etc /dev/etc_upper /dev/etc_work
         cp -f \"$SSH_DIR/passwd\" /dev/etc_upper/passwd 2>/dev/null
         echo \"nameserver 8.8.8.8\" > /dev/etc_upper/resolv.conf
