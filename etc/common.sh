@@ -70,7 +70,11 @@ generate_host_key() {
 
     unshare -m sh -c "
         # A new namespace can still inherit shared mount propagation.
-        mount --make-rprivate / || {
+        if [ -x /data/adb/ksu/bin/busybox ]; then
+            /data/adb/ksu/bin/busybox mount --make-rprivate /
+        else
+            mount --make-rprivate /
+        fi || {
             echo 'ssh-keygen: cannot isolate mount propagation' >&2
             exit 1
         }
@@ -109,7 +113,11 @@ launch_sshd_daemon() {
 
     unshare -m sh -c "
         # Keep both the overlay and the tmpfs fallback out of Android's namespace.
-        mount --make-rprivate / || {
+        if [ -x /data/adb/ksu/bin/busybox ]; then
+            /data/adb/ksu/bin/busybox mount --make-rprivate /
+        else
+            mount --make-rprivate /
+        fi || {
             echo 'sshd: cannot isolate mount propagation' >&2
             exit 1
         }
