@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # etc/common.sh — Shared POSIX helpers for ssh-ksu Android lifecycle scripts.
-# Sourced by service.sh, boot-completed.sh, action.sh, and uninstall.sh.
+# Sourced by service.sh, boot-completed.sh, and action.sh.
 
 SSH_DIR="/data/adb/ssh"
 SSHD_BIN="${MODDIR:-/data/adb/modules/ssh-ksu}/system/bin/sshd"
@@ -69,6 +69,59 @@ find_busybox() {
     command -v busybox 2>/dev/null || true
 }
 
+# run_in_etc_ns <tag> <passwd_file> <with_resolv:0|1> <bg:0|1> <cmd> [args...]
+run_in_etc_ns() {
+    _tag="$1"
+    _pw="$2"
+    _resolv="$3"
+    _bg="$4"
+    shift 4
+
+    _bb="$(find_busybox)"
+    _ns_script='
+        _bb="$1"; _tag="$2"; _pw="$3"; _resolv="$4"
+        shift 4
+
+        # A new mount namespace can still inherit shared mount propagation.
+        if [ -n "$_bb" ]; then
+            "$_bb" mount --make-rprivate /
+        else
+            mount --make-rprivate /
+        fi || {
+            echo "$_tag: cannot isolate mount propagation" >&2
+            exit 1
+        }
+
+        mkdir -p /dev/etc /dev/etc_upper /dev/etc_work
+        cp -f "$_pw" /dev/etc_upper/passwd 2>/dev/null
+        if [ "$_resolv" = "1" ]; then
+            printf "nameserver 8.8.8.8\nnameserver 1.1.1.1\n" > /dev/etc_upper/resolv.conf
+        fi
+
+        if mount -t overlay overlay -o lowerdir=/system/etc,upperdir=/dev/etc_upper,workdir=/dev/etc_work /system/etc 2>/dev/null; then
+            :
+        else
+            mount -t tmpfs tmpfs /dev/etc
+            cp -d -R /system/etc/* /dev/etc/ 2>/dev/null
+            cp -f "$_pw" /dev/etc/passwd 2>/dev/null
+            if [ "$_resolv" = "1" ]; then
+                printf "nameserver 8.8.8.8\nnameserver 1.1.1.1\n" > /dev/etc/resolv.conf
+            fi
+            mount --bind /dev/etc /system/etc
+        fi
+
+        "$@" 2>&1 | while read -r line; do
+            echo "[$(date "+%Y-%m-%d %H:%M:%S")] $line"
+        done
+    '
+
+    if [ "$_bg" = "1" ]; then
+        unshare -m sh -c "$_ns_script" _ "$_bb" "$_tag" "$_pw" "$_resolv" "$@" </dev/null >> "$SSHD_LOG" 2>&1 &
+    else
+        unshare -m sh -c "$_ns_script" _ "$_bb" "$_tag" "$_pw" "$_resolv" "$@" >> "$SSHD_LOG" 2>&1
+    fi
+}
+
 generate_host_key() {
     _type="$1"
     _path="$2"
@@ -78,30 +131,9 @@ generate_host_key() {
     _tmp_pw="$SSH_DIR/passwd.tmp.$$"
     write_musl_passwd "$_tmp_pw"
 
-    SSH_KSU_BUSYBOX="$(find_busybox)" unshare -m sh -c "
-        # A new namespace can still inherit shared mount propagation.
-        if [ -n \"\$SSH_KSU_BUSYBOX\" ]; then
-            \"\$SSH_KSU_BUSYBOX\" mount --make-rprivate /
-        else
-            mount --make-rprivate /
-        fi || {
-            echo 'ssh-keygen: cannot isolate mount propagation' >&2
-            exit 1
-        }
-        mkdir -p /dev/etc /dev/etc_upper /dev/etc_work
-        cp -f \"$_tmp_pw\" /dev/etc_upper/passwd 2>/dev/null
-        if mount -t overlay overlay -o lowerdir=/system/etc,upperdir=/dev/etc_upper,workdir=/dev/etc_work /system/etc 2>/dev/null; then
-            :
-        else
-            mount -t tmpfs tmpfs /dev/etc
-            cp -d -R /system/etc/* /dev/etc/ 2>/dev/null
-            cp -f \"$_tmp_pw\" /dev/etc/passwd 2>/dev/null
-            mount --bind /dev/etc /system/etc
-        fi
-        HOME=\"$SSHD_HOME\" USER=root \"$KEYGEN_BIN\" -t \"$_type\" $_extra_args -f \"$_path\" -N '' 2>&1 | while read -r line; do
-            echo \"[\$(date '+%Y-%m-%d %H:%M:%S')] \$line\"
-        done
-    " >> "$SSHD_LOG" 2>&1
+    # shellcheck disable=SC2086
+    HOME="$SSHD_HOME" USER=root run_in_etc_ns ssh-keygen "$_tmp_pw" 0 0 \
+        "$KEYGEN_BIN" -t "$_type" $_extra_args -f "$_path" -N ''
 
     rm -f "$_tmp_pw"
     if [ -f "$_path" ]; then
@@ -121,39 +153,12 @@ launch_sshd_daemon() {
     set_module_status Running
     write_musl_passwd "$SSH_DIR/passwd"
 
-    SSH_KSU_BUSYBOX="$(find_busybox)" unshare -m sh -c "
-        # Keep both the overlay and the tmpfs fallback out of Android's namespace.
-        if [ -n \"\$SSH_KSU_BUSYBOX\" ]; then
-            \"\$SSH_KSU_BUSYBOX\" mount --make-rprivate /
-        else
-            mount --make-rprivate /
-        fi || {
-            echo 'sshd: cannot isolate mount propagation' >&2
-            exit 1
-        }
-        mkdir -p /dev/etc /dev/etc_upper /dev/etc_work
-        cp -f \"$SSH_DIR/passwd\" /dev/etc_upper/passwd 2>/dev/null
-        echo \"nameserver 8.8.8.8\" > /dev/etc_upper/resolv.conf
-        echo \"nameserver 1.1.1.1\" >> /dev/etc_upper/resolv.conf
+    mkdir -p /dev/empty
+    chown 0:0 /dev/empty 2>/dev/null
+    chmod 700 /dev/empty 2>/dev/null
 
-        if mount -t overlay overlay -o lowerdir=/system/etc,upperdir=/dev/etc_upper,workdir=/dev/etc_work /system/etc 2>/dev/null; then
-            :
-        else
-            mount -t tmpfs tmpfs /dev/etc
-            cp -d -R /system/etc/* /dev/etc/ 2>/dev/null
-            cp -f \"$SSH_DIR/passwd\" /dev/etc/passwd 2>/dev/null
-            echo \"nameserver 8.8.8.8\" > /dev/etc/resolv.conf
-            echo \"nameserver 1.1.1.1\" >> /dev/etc/resolv.conf
-            mount --bind /dev/etc /system/etc
-        fi
-
-        mkdir -p /dev/empty
-        chown 0:0 /dev/empty 2>/dev/null
-        chmod 700 /dev/empty 2>/dev/null
-        exec \"$SSHD_BIN\" -f \"$SSHD_CONFIG\" -D -e 2>&1 | while read -r line; do
-            echo \"[\$(date '+%Y-%m-%d %H:%M:%S')] \$line\"
-        done
-    " >> "$SSHD_LOG" 2>&1 &
+    run_in_etc_ns sshd "$SSH_DIR/passwd" 1 1 \
+        "$SSHD_BIN" -f "$SSHD_CONFIG" -D -e
 
     _i=0
     while [ "$_i" -lt 6 ]; do
