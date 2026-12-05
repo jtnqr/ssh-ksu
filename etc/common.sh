@@ -59,6 +59,16 @@ write_musl_passwd() {
     chmod 600 "$_dest" 2>/dev/null || true
 }
 
+find_busybox() {
+    for _bb in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do
+        if [ -x "$_bb" ]; then
+            printf '%s\n' "$_bb"
+            return 0
+        fi
+    done
+    command -v busybox 2>/dev/null || true
+}
+
 generate_host_key() {
     _type="$1"
     _path="$2"
@@ -68,7 +78,16 @@ generate_host_key() {
     _tmp_pw="$SSH_DIR/passwd.tmp.$$"
     write_musl_passwd "$_tmp_pw"
 
-    unshare -m sh -c "
+    SSH_KSU_BUSYBOX="$(find_busybox)" unshare -m sh -c "
+        # A new namespace can still inherit shared mount propagation.
+        if [ -n \"\$SSH_KSU_BUSYBOX\" ]; then
+            \"\$SSH_KSU_BUSYBOX\" mount --make-rprivate /
+        else
+            mount --make-rprivate /
+        fi || {
+            echo 'ssh-keygen: cannot isolate mount propagation' >&2
+            exit 1
+        }
         mkdir -p /dev/etc /dev/etc_upper /dev/etc_work
         cp -f \"$_tmp_pw\" /dev/etc_upper/passwd 2>/dev/null
         if mount -t overlay overlay -o lowerdir=/system/etc,upperdir=/dev/etc_upper,workdir=/dev/etc_work /system/etc 2>/dev/null; then
@@ -102,7 +121,16 @@ launch_sshd_daemon() {
     set_module_status Running
     write_musl_passwd "$SSH_DIR/passwd"
 
-    unshare -m sh -c "
+    SSH_KSU_BUSYBOX="$(find_busybox)" unshare -m sh -c "
+        # Keep both the overlay and the tmpfs fallback out of Android's namespace.
+        if [ -n \"\$SSH_KSU_BUSYBOX\" ]; then
+            \"\$SSH_KSU_BUSYBOX\" mount --make-rprivate /
+        else
+            mount --make-rprivate /
+        fi || {
+            echo 'sshd: cannot isolate mount propagation' >&2
+            exit 1
+        }
         mkdir -p /dev/etc /dev/etc_upper /dev/etc_work
         cp -f \"$SSH_DIR/passwd\" /dev/etc_upper/passwd 2>/dev/null
         echo \"nameserver 8.8.8.8\" > /dev/etc_upper/resolv.conf
