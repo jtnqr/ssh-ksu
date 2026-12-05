@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-05
+
+### Fixed
+- Prevent `/system/etc` mounts from leaking out of the SSH namespace and breaking Wi-Fi routing (#1, thanks @lapinpt).
+- Add `TMPDIR`/`TMUX_TMPDIR` automatically to existing configs when upgrading from older versions.
+
+### Changed
+- Bump `versionCode` to 5.
+
 ## [1.2.0] - 2026-11-29
 
 ### Security
@@ -60,7 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Statically linked musl toolchain bundling `sshd`, `bash`, `tmux`, `htop`, `nano`, and `rsync`.
 - WebUI dashboard for daemon lifecycle management and public key injection.
 
-[Unreleased]: https://github.com/jtnqr/ssh-ksu/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/jtnqr/ssh-ksu/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/jtnqr/ssh-ksu/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jtnqr/ssh-ksu/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/jtnqr/ssh-ksu/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/jtnqr/ssh-ksu/compare/v1.0.1...v1.1.0
