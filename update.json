@@ -1,6 +1,6 @@
 {
-  "version": "1.2.1",
-  "versionCode": 5,
-  "zipUrl": "https://github.com/jtnqr/ssh-ksu/releases/download/v1.2.1/ssh-ksu-1.2.1.zip",
+  "version": "1.2.2",
+  "versionCode": 6,
+  "zipUrl": "https://github.com/jtnqr/ssh-ksu/releases/download/v1.2.2/ssh-ksu-1.2.2.zip",
   "changelog": "https://raw.githubusercontent.com/jtnqr/ssh-ksu/main/CHANGELOG.md"
 }

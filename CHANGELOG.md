@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-10
+
+### Security
+- Update OpenSSL to 4.1.1 (fixes CVE-2026-120665).
+
+### Added
+- Add APatch root manager support.
+- Add KernelSU Modules Portal support with immutable releases.
+
+### Changed
+- Update tmux to 3.8a.
+- Reduce module ZIP size by 37% (22.8 MB to 14.4 MB) and speed up zlib/rsync transfers.
+- Bump `versionCode` to 6.
+
+### Fixed
+- Fix `umac-*` MAC corruption on non-AEAD ciphers.
+- Fix SSH sessions freezing when started from WebUI or Action after the manager app goes to the background.
+
 ## [1.2.1] - 2026-12-05
 
 ### Fixed
@@ -69,7 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Statically linked musl toolchain bundling `sshd`, `bash`, `tmux`, `htop`, `nano`, and `rsync`.
 - WebUI dashboard for daemon lifecycle management and public key injection.
 
-[Unreleased]: https://github.com/jtnqr/ssh-ksu/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/jtnqr/ssh-ksu/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/jtnqr/ssh-ksu/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/jtnqr/ssh-ksu/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jtnqr/ssh-ksu/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/jtnqr/ssh-ksu/compare/v1.1.0...v1.1.1
