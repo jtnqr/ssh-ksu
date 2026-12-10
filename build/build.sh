@@ -424,9 +424,8 @@ build_openssh() {
 	local SSHD_SESSION_OUT="$OUT_DIR/$ABI/sshd-session"
 	local SSHD_AUTH_OUT="$OUT_DIR/$ABI/sshd-auth"
 	local KEYGEN_OUT="$OUT_DIR/$ABI/ssh-keygen"
-	local SFTP_OUT="$OUT_DIR/$ABI/sftp-server"
 
-	if [ -f "$SSHD_OUT" ] && [ -f "$SSHD_SESSION_OUT" ] && [ -f "$SSHD_AUTH_OUT" ] && [ -f "$KEYGEN_OUT" ] && [ -f "$SFTP_OUT" ]; then
+	if [ -f "$SSHD_OUT" ] && [ -f "$SSHD_SESSION_OUT" ] && [ -f "$SSHD_AUTH_OUT" ] && [ -f "$KEYGEN_OUT" ]; then
 		log "[OPENSSH] Already built — skipping."
 		return 0
 	fi
@@ -483,25 +482,23 @@ build_openssh() {
         --with-privsep-path=/dev/empty \
         --with-sandbox=no
 
-    log "[OPENSSH] Building sshd, sshd-session, sshd-auth, ssh-keygen, sftp-server (jobs=$MAKE_JOBS)..."
+    log "[OPENSSH] Building sshd, sshd-session, sshd-auth, ssh-keygen (jobs=$MAKE_JOBS)..."
     # Do NOT override CFLAGS here: ./configure already embedded OPENSSH_CFLAGS
     # and appended -fno-strict-aliasing (required by umac.c) plus OpenSSH hardening flags.
-    make -j"$MAKE_JOBS" $MAKE_V sshd sshd-session sshd-auth ssh-keygen sftp-server \
+    make -j"$MAKE_JOBS" $MAKE_V sshd sshd-session sshd-auth ssh-keygen \
         LDFLAGS="-L. -L./openbsd-compat $OPENSSH_LDFLAGS" \
         LIBS="$OPENSSH_LIBS"
 
-	strip_bin sshd sshd-session sshd-auth ssh-keygen sftp-server
+	strip_bin sshd sshd-session sshd-auth ssh-keygen
 	cp sshd "$SSHD_OUT"
 	cp sshd-session "$SSHD_SESSION_OUT"
 	cp sshd-auth "$SSHD_AUTH_OUT"
 	cp ssh-keygen "$KEYGEN_OUT"
-	cp sftp-server "$SFTP_OUT"
 
 	log "[OPENSSH] sshd:         $(du -sh "$SSHD_OUT" | cut -f1)"
 	log "[OPENSSH] sshd-session: $(du -sh "$SSHD_SESSION_OUT" | cut -f1)"
 	log "[OPENSSH] sshd-auth:    $(du -sh "$SSHD_AUTH_OUT" | cut -f1)"
 	log "[OPENSSH] ssh-keygen:   $(du -sh "$KEYGEN_OUT" | cut -f1)"
-	log "[OPENSSH] sftp-server:  $(du -sh "$SFTP_OUT" | cut -f1)"
 	cd "$SCRIPT_DIR"
 }
 

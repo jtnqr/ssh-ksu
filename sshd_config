@@ -55,7 +55,7 @@ UseDNS                  no
 SetEnv                  TMPDIR=/data/adb/ssh/home/.tmp TMUX_TMPDIR=/data/adb/ssh/home/.tmp
 
 # --- Subsystems -------------------------------------------------------
-# sftp-server path on AOSP / LineageOS builds.
+# In-process SFTP handled directly by sshd-session (no external sftp-server needed).
 Subsystem sftp internal-sftp
 
 # --- Logging ----------------------------------------------------------

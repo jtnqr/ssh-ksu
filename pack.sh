@@ -129,7 +129,7 @@ fi
 
 # Check binaries in build/out/
 for ABI in "${PACK_ABIS[@]}"; do
-    for BIN in sshd sshd-session sshd-auth ssh-keygen rsync sftp-server bash nano htop tmux; do
+    for BIN in sshd sshd-session sshd-auth ssh-keygen rsync bash nano htop tmux; do
         BIN_PATH="$BUILD_DIR/out/$ABI/$BIN"
         if [ ! -f "$BIN_PATH" ]; then
             echo "[ERROR] Binary missing from build/out/$ABI/: $BIN"
@@ -173,13 +173,13 @@ if [ "$ARCH_FILTER" = "all" ]; then
     # Fat zip: put in custom_bin/ folders to be extracted by customize.sh
     for ABI in "${PACK_ABIS[@]}"; do
         mkdir -p "$STAGE_DIR/custom_bin/$ABI"
-        for BIN in sshd sshd-session sshd-auth ssh-keygen rsync sftp-server bash nano htop tmux; do
+        for BIN in sshd sshd-session sshd-auth ssh-keygen rsync bash nano htop tmux; do
             install -m 755 "$BUILD_DIR/out/$ABI/$BIN" "$STAGE_DIR/custom_bin/$ABI/$BIN"
         done
     done
 else
     # Single arch zip: put directly in system/bin
-    for BIN in sshd sshd-session sshd-auth ssh-keygen rsync sftp-server bash nano htop tmux; do
+    for BIN in sshd sshd-session sshd-auth ssh-keygen rsync bash nano htop tmux; do
         install -m 755 "$BUILD_DIR/out/$ARCH_FILTER/$BIN" "$STAGE_DIR/system/bin/$BIN"
     done
 fi
@@ -208,7 +208,7 @@ BUILD_META="$STAGE_DIR/build_info.txt"
     echo "Binary sizes:"
     for ABI in "${PACK_ABIS[@]}"; do
         echo "  [$ABI]"
-        for BIN in sshd sshd-session sshd-auth ssh-keygen rsync sftp-server bash nano htop tmux; do
+        for BIN in sshd sshd-session sshd-auth ssh-keygen rsync bash nano htop tmux; do
             STAGE_BIN=""
             if [ "$ARCH_FILTER" = "all" ]; then
                 STAGE_BIN="$STAGE_DIR/custom_bin/$ABI/$BIN"

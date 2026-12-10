@@ -18,7 +18,6 @@ check_abi() {
         "$OUT_DIR/$ABI/sshd-session"
         "$OUT_DIR/$ABI/sshd-auth"
         "$OUT_DIR/$ABI/ssh-keygen"
-        "$OUT_DIR/$ABI/sftp-server"
         "$OUT_DIR/$ABI/rsync"
         "$OUT_DIR/$ABI/bash"
         "$OUT_DIR/$ABI/nano"

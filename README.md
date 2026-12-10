@@ -29,7 +29,7 @@ Accessible from KernelSU Manager, APatch Manager, or Magisk Manager.
 
 Every binary is cross-compiled and statically linked against `musl libc` with static `OpenSSL`, `zlib`, `ncurses`, `libevent`, and `popt`. Exact upstream versions are pinned in [`build/versions.env`](build/versions.env) and shown live in the WebUI **About & Binaries** card.
 
-- **OpenSSH** (`sshd`, `ssh-keygen`, `sftp-server`): public-key-only authentication by default, with automatic Ed25519 and RSA-4096 host key generation.
+- **OpenSSH** (`sshd`, `ssh-keygen`, built-in `internal-sftp`): public-key-only authentication by default, with automatic Ed25519 and RSA-4096 host key generation.
 - **OpenSSL**: static cryptography backend used by OpenSSH.
 - **rsync**: remote file transfer and sync over SSH without needing ADB.
 - **GNU Bash**: default interactive login shell with readline support, replacing Android's minimal `/system/bin/sh`.
