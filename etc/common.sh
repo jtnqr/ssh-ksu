@@ -79,8 +79,16 @@ run_in_etc_ns() {
 
     _bb="$(find_busybox)"
     _ns_script='
-        _bb="$1"; _tag="$2"; _pw="$3"; _resolv="$4"
-        shift 4
+        _bb="$1"; _tag="$2"; _pw="$3"; _resolv="$4"; _bg="$5"
+        shift 5
+
+        # Escape manager app freezer cgroup when launched from WebUI/Action
+        # so CachedAppOptimizer cannot freeze sshd when the manager backgrounds.
+        if [ "$_bg" = "1" ]; then
+            for _cg in /sys/fs/cgroup/cgroup.procs /sys/fs/cgroup/freezer/cgroup.procs; do
+                [ -w "$_cg" ] && { echo "$$" > "$_cg"; } 2>/dev/null && break
+            done
+        fi
 
         # A new mount namespace can still inherit shared mount propagation.
         if [ -n "$_bb" ]; then
@@ -116,9 +124,9 @@ run_in_etc_ns() {
     '
 
     if [ "$_bg" = "1" ]; then
-        unshare -m sh -c "$_ns_script" _ "$_bb" "$_tag" "$_pw" "$_resolv" "$@" </dev/null >> "$SSHD_LOG" 2>&1 &
+        unshare -m sh -c "$_ns_script" _ "$_bb" "$_tag" "$_pw" "$_resolv" "$_bg" "$@" </dev/null >> "$SSHD_LOG" 2>&1 &
     else
-        unshare -m sh -c "$_ns_script" _ "$_bb" "$_tag" "$_pw" "$_resolv" "$@" >> "$SSHD_LOG" 2>&1
+        unshare -m sh -c "$_ns_script" _ "$_bb" "$_tag" "$_pw" "$_resolv" "$_bg" "$@" >> "$SSHD_LOG" 2>&1
     fi
 }
 
