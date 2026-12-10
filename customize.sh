@@ -3,7 +3,9 @@
 # Runs in BusyBox ash (Standalone Mode).
 # Available variables: $MODPATH, $ARCH, $API, $IS64BIT, $KSU/$KSU_VER, $MAGISK_VER
 
-if [ -n "${KSU:-}" ]; then
+if [ -n "${APATCH:-}" ]; then
+    ROOT_MGR="APatch ${APATCH_VER:-unknown}"
+elif [ -n "${KSU:-}" ]; then
     ROOT_MGR="KernelSU ${KSU_VER:-unknown}"
 elif [ -n "${MAGISK_VER:-}" ]; then
     ROOT_MGR="Magisk ${MAGISK_VER}"
@@ -67,9 +69,9 @@ set_perm "$MODPATH/etc/common.sh"    root root 0644 "u:object_r:system_file:s0"
 set_perm "$MODPATH/etc/profile"      root root 0644 "u:object_r:system_file:s0"
 
 # ---------------------------------------------------------------------------
-# Metamodule notice (KernelSU only; Magisk uses Magic Mount automatically).
+# Metamodule notice (KernelSU only; APatch/Magisk mount automatically).
 # ---------------------------------------------------------------------------
-if [ -n "${KSU:-}" ]; then
+if [ -n "${KSU:-}" ] && [ -z "${APATCH:-}" ]; then
     ui_print ""
     ui_print "  NOTE: To use rsync/ssh-keygen from \$PATH, install"
     ui_print "        a KernelSU metamodule (e.g. meta-overlayfs)."
