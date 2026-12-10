@@ -1,14 +1,15 @@
 # ssh-ksu
 
 [![GitHub Release](https://img.shields.io/github/v/release/jtnqr/ssh-ksu?color=2563eb&label=latest)](https://github.com/jtnqr/ssh-ksu/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/jtnqr/ssh-ksu/total?color=16a34a&label=downloads)](https://github.com/jtnqr/ssh-ksu/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/jtnqr/ssh-ksu/build.yml?label=build)](https://github.com/jtnqr/ssh-ksu/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 Statically compiled OpenSSH server and Unix workstation tools for Android 10+ (`arm64-v8a` and `x86_64`) rooted with KernelSU, APatch, or Magisk, with a built-in WebUI.
 
 Android does not ship an SSH daemon, a standard POSIX `/etc/passwd` layout, or full GNU terminal tools, and running dynamically linked Linux binaries against Bionic breaks across Android versions and ROMs. `ssh-ksu` runs a self-contained root SSH environment directly at boot, without needing Termux or external shared libraries.
 
-- **Remote access & AI agent automation**: Gives scripts, DevOps workflows, and AI coding agents a persistent root shell plus `rsync`/SFTP over LAN or Tailscale, without leaving USB debugging (ADB) enabled.
-- **Public-key only by default**: Password authentication is disabled out of the box (`PasswordAuthentication no`). Every binary is compiled directly from upstream source tarballs in CI—no prebuilt blobs are committed to this repository.
+It works for manual remote access as well as scripts and AI agents that need a root shell or `rsync`/SFTP over LAN or Tailscale without leaving USB debugging enabled. Password login is disabled by default (`PasswordAuthentication no`), so access is public-key only unless you change `sshd_config`.
 
 ## WebUI
 
