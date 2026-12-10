@@ -54,14 +54,14 @@ MUSL_CROSS_BASE="https://github.com/cross-tools/musl-cross/releases/download/${M
 OPENSSL_URL="https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz"
 OPENSSH_URL="https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-${OPENSSH_VERSION}.tar.gz"
 RSYNC_URL="https://download.samba.org/pub/rsync/src/rsync-${RSYNC_VERSION}.tar.gz"
-ZLIB_URL="https://zlib.net/zlib-${ZLIB_VERSION}.tar.gz"
+ZLIB_URL="https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/zlib-${ZLIB_VERSION}.tar.gz"
 POPT_URL="http://ftp.rpm.org/popt/releases/popt-1.x/popt-${POPT_VERSION}.tar.gz"
 NCURSES_URL="https://ftp.gnu.org/pub/gnu/ncurses/ncurses-${NCURSES_VERSION}.tar.gz"
 BASH_URL="https://ftp.gnu.org/gnu/bash/bash-${BASH_VERSION}.tar.gz"
 LIBEVENT_URL="https://github.com/libevent/libevent/releases/download/release-${LIBEVENT_VERSION}/libevent-${LIBEVENT_VERSION}.tar.gz"
 TMUX_URL="https://github.com/tmux/tmux/releases/download/${TMUX_VERSION}/tmux-${TMUX_VERSION}.tar.gz"
 HTOP_URL="https://github.com/htop-dev/htop/releases/download/${HTOP_VERSION}/htop-${HTOP_VERSION}.tar.xz"
-NANO_URL="https://www.nano-editor.org/dist/v9/nano-${NANO_VERSION}.tar.gz"
+NANO_URL="https://ftp.gnu.org/pub/gnu/nano/nano-${NANO_VERSION}.tar.gz"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -96,7 +96,7 @@ fetch() {
 	local url="$1" dest="$2"
 	[ -f "$dest" ] && return 0
 	log "Fetching $(basename "$dest")..." >&2
-	curl -fL --progress-bar -o "$dest.tmp" "$url" >&2 || {
+	curl -fL --retry 3 --retry-delay 2 --progress-bar -o "$dest.tmp" "$url" >&2 || {
 		rm -f "$dest.tmp"
 		return 1
 	}
