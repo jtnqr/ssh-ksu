@@ -44,8 +44,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Set up non-root user and workspace directory
-RUN groupadd -g ${USER_GID} ${USER_NAME} \
+# Set up non-root user and workspace directory (Ubuntu 24.04 pre-creates uid/gid 1000 as 'ubuntu')
+RUN if getent passwd ${USER_UID} >/dev/null; then userdel -r "$(getent passwd ${USER_UID} | cut -d: -f1)"; fi \
+    && if getent group ${USER_GID} >/dev/null; then groupdel "$(getent group ${USER_GID} | cut -d: -f1)"; fi \
+    && groupadd -g ${USER_GID} ${USER_NAME} \
     && useradd -u ${USER_UID} -g ${USER_GID} -m -s /bin/bash ${USER_NAME} \
     && mkdir -p /workspace \
     && chown -R ${USER_NAME}:${USER_NAME} /workspace

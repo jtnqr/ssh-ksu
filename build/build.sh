@@ -68,6 +68,13 @@ NANO_URL="https://www.nano-editor.org/dist/v9/nano-${NANO_VERSION}.tar.gz"
 # ---------------------------------------------------------------------------
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 
+strip_bin() {
+    "$STRIP" --strip-all \
+        --remove-section=.comment \
+        --remove-section=.note.gnu.gold-version \
+        "$@" 2>/dev/null || true
+}
+
 # Fail early and clearly if a host build tool is missing, instead of dying
 # half-way through (tmux's configure aborts with a bare "yacc not found").
 require_host_tools() {
@@ -203,13 +210,18 @@ EOF
     export STRIP="${CROSS_COMPILE_PFX}strip"
     export NM="${CROSS_COMPILE_PFX}nm"
 
-	# -- ABI-specific CPU flags ---------------------------------------------
-	# arm64: +crypto enables hardware AES/SHA — huge speedup for SSH sessions
+	# -- ABI-specific CPU flags & shared size/hardening flags ----------------
+	# arm64: +crypto implies +aes+sha2 for hardware-accelerated crypto;
+	# omit -mtune so GCC 16 uses generic modern ARM64 scheduling.
 	local ABI_CFLAGS
 	case "$ABI" in
-	arm64-v8a) ABI_CFLAGS="-march=armv8-a+crypto+sha2+aes -mtune=cortex-a55" ;;
+	arm64-v8a) ABI_CFLAGS="-march=armv8-a+crypto" ;;
 	x86_64) ABI_CFLAGS="-march=x86-64" ;;
 	esac
+	local OPT_CFLAGS="-Os -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables -fstack-protector-strong"
+	local SPEED_CFLAGS="-O2 -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables -fstack-protector-strong"
+	local OPT_LDFLAGS="-static -Wl,--gc-sections -Wl,--as-needed -Wl,-z,noexecstack"
+	export OPT_CFLAGS SPEED_CFLAGS OPT_LDFLAGS
 
 	echo ""
 	echo "╔══════════════════════════════════════════════════════════════╗"
@@ -268,21 +280,52 @@ build_openssl() {
           "$OPENSSL_TARGET" \
           --cross-compile-prefix="$CROSS_PFX" \
           ${ABI_CFLAGS} \
-          no-shared    \
-          no-tests     \
-          no-ui-console \
-          no-comp      \
-          no-engine    \
-          no-dso       \
-          no-err       \
-          no-camellia  \
-          no-cast      \
-          no-idea      \
-          no-seed      \
-          no-bf        \
-          no-rc2       \
-          no-rc4       \
-          no-rc5       \
+          -Os \
+          -ffunction-sections \
+          -fdata-sections \
+          -fno-unwind-tables \
+          -fno-asynchronous-unwind-tables \
+          no-shared       \
+          no-tests        \
+          no-ui-console   \
+          no-comp         \
+          no-dso          \
+          no-err          \
+          no-legacy       \
+          no-quic         \
+          no-dtls         \
+          no-tls1         \
+          no-tls1_1       \
+          no-tls1_2       \
+          no-tls1_3       \
+          no-cms          \
+          no-ocsp         \
+          no-ts           \
+          no-srp          \
+          no-ct           \
+          no-gost         \
+          no-sm2          \
+          no-sm3          \
+          no-sm4          \
+          no-aria         \
+          no-whirlpool    \
+          no-rmd160       \
+          no-mdc2         \
+          no-md2          \
+          no-md4          \
+          no-async        \
+          no-http         \
+          no-cmp          \
+          no-nextprotoneg \
+          no-psk          \
+          no-camellia     \
+          no-cast         \
+          no-idea         \
+          no-seed         \
+          no-bf           \
+          no-rc2          \
+          no-rc4          \
+          no-rc5          \
           --prefix="$OPENSSL_INST" \
           --openssldir="$OPENSSL_INST/ssl"
     )
@@ -314,7 +357,8 @@ build_zlib() {
     cd "$ZLIB_SRC"
 
     # zlib's configure doesn't support --host; use env vars instead
-    CFLAGS="${ABI_CFLAGS} -Os -ffunction-sections -fdata-sections -fstack-protector-strong" \
+    # -O2 (SPEED_CFLAGS) keeps deflate/inflate fast for SSH/rsync compression
+    CFLAGS="${ABI_CFLAGS} ${SPEED_CFLAGS}" \
     LDFLAGS="-static" \
     ./configure \
         --prefix="$ZLIB_INST" \
@@ -348,7 +392,7 @@ build_popt() {
     log "[POPT]   Configuring for $TRIPLE..."
     cd "$POPT_SRC"
 
-    CFLAGS="${ABI_CFLAGS} -Os -ffunction-sections -fdata-sections -fstack-protector-strong" \
+    CFLAGS="${ABI_CFLAGS} ${OPT_CFLAGS}" \
     LDFLAGS="-static" \
     ./configure \
         -C \
@@ -402,18 +446,16 @@ build_openssh() {
 	# Must be set in CFLAGS *before* ./configure so the feature probe doesn't
 	# bake -flto into the generated Makefile.
     local OPENSSH_CFLAGS="${ABI_CFLAGS} \
-        -Os -fno-lto -ffunction-sections -fdata-sections \
-        -fstack-protector-strong \
+        ${OPT_CFLAGS} -fno-lto \
         -Wno-deprecated-declarations \
         -DOPENSSL_SUPPRESS_DEPRECATED \
         -I$OPENSSL_INST/include \
         -I$ZLIB_INST/include"
     local OPENSSH_LDFLAGS="-L$OPENSSL_LIBDIR \
         -L$ZLIB_INST/lib \
-        -static \
-        -fno-lto \
-        -Wl,--gc-sections"
-    local OPENSSH_LIBS="-lssl -lcrypto -lz -ldl"
+        ${OPT_LDFLAGS} \
+        -fno-lto"
+    local OPENSSH_LIBS="-lcrypto -lz"
 
     CFLAGS="$OPENSSH_CFLAGS" LDFLAGS="-L. -L./openbsd-compat $OPENSSH_LDFLAGS" \
     ./configure \
@@ -428,6 +470,7 @@ build_openssh() {
         --without-kerberos5 \
         --without-libedit \
         --without-selinux \
+        --without-pie \
         --disable-strip \
         --disable-lastlog \
         --disable-utmp \
@@ -441,12 +484,13 @@ build_openssh() {
         --with-sandbox=no
 
     log "[OPENSSH] Building sshd, sshd-session, sshd-auth, ssh-keygen, sftp-server (jobs=$MAKE_JOBS)..."
+    # Do NOT override CFLAGS here: ./configure already embedded OPENSSH_CFLAGS
+    # and appended -fno-strict-aliasing (required by umac.c) plus OpenSSH hardening flags.
     make -j"$MAKE_JOBS" $MAKE_V sshd sshd-session sshd-auth ssh-keygen sftp-server \
-        CFLAGS="$OPENSSH_CFLAGS" \
         LDFLAGS="-L. -L./openbsd-compat $OPENSSH_LDFLAGS" \
         LIBS="$OPENSSH_LIBS"
 
-	"$STRIP" --strip-all sshd sshd-session sshd-auth ssh-keygen sftp-server 2>/dev/null || true
+	strip_bin sshd sshd-session sshd-auth ssh-keygen sftp-server
 	cp sshd "$SSHD_OUT"
 	cp sshd-session "$SSHD_SESSION_OUT"
 	cp sshd-auth "$SSHD_AUTH_OUT"
@@ -483,11 +527,10 @@ build_rsync() {
 	cd "$RSYNC_SRC"
 
     local RSYNC_CFLAGS="${ABI_CFLAGS} \
-        -Os -ffunction-sections -fdata-sections \
-        -fstack-protector-strong \
+        ${SPEED_CFLAGS} \
         -I$POPT_INST/include \
         -I./zlib"
-    local RSYNC_LDFLAGS="-static -Wl,--gc-sections -L$POPT_INST/lib"
+    local RSYNC_LDFLAGS="${OPT_LDFLAGS} -L$POPT_INST/lib"
 
 	CPPFLAGS="-I$POPT_INST/include" \
     LDFLAGS="-L$POPT_INST/lib -static" \
@@ -516,7 +559,7 @@ build_rsync() {
         CFLAGS="$RSYNC_CFLAGS" \
         LDFLAGS="$RSYNC_LDFLAGS"
 
-	"$STRIP" --strip-all rsync 2>/dev/null || true
+	strip_bin rsync
 	cp rsync "$RSYNC_OUT"
 
 	log "[RSYNC]  rsync: $(du -sh "$RSYNC_OUT" | cut -f1)"
@@ -551,7 +594,7 @@ build_ncurses() {
     log "[NCURSES] Configuring for $TRIPLE..."
     cd "$NCURSES_SRC"
 
-    CFLAGS="${ABI_CFLAGS} -Os -ffunction-sections -fdata-sections -fstack-protector-strong" \
+    CFLAGS="${ABI_CFLAGS} ${OPT_CFLAGS}" \
     LDFLAGS="-static" \
     ./configure \
         -C \
@@ -613,9 +656,9 @@ build_bash() {
 	log "[BASH]   Configuring for $TRIPLE with curses..."
 	cd "$BASH_SRC"
 
-	CFLAGS="${ABI_CFLAGS} -Os -ffunction-sections -fdata-sections -fstack-protector-strong -std=gnu89 -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
+	CFLAGS="${ABI_CFLAGS} ${OPT_CFLAGS} -std=gnu89 -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
 	CC_FOR_BUILD="gcc -std=gnu89 -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types" \
-	LDFLAGS="-static -Wl,--gc-sections -L$NCURSES_INST/lib" \
+	LDFLAGS="${OPT_LDFLAGS} -L$NCURSES_INST/lib" \
 	./configure \
 		-C \
 		--host="$TRIPLE" \
@@ -629,7 +672,7 @@ build_bash() {
 	log "[BASH]   Building (jobs=$MAKE_JOBS)..."
 	make -j"$MAKE_JOBS" $MAKE_V
 
-	"$STRIP" --strip-all bash 2>/dev/null || true
+	strip_bin bash
 	cp bash "$BASH_OUT"
 
 	log "[BASH]   bash: $(du -sh "$BASH_OUT" | cut -f1)"
@@ -655,8 +698,8 @@ build_nano() {
 	log "[NANO]   Configuring for $TRIPLE..."
 	cd "$NANO_SRC"
 
-	CFLAGS="${ABI_CFLAGS} -Os -ffunction-sections -fdata-sections -fstack-protector-strong -I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
-	LDFLAGS="-static -Wl,--gc-sections -L$NCURSES_INST/lib" \
+	CFLAGS="${ABI_CFLAGS} ${OPT_CFLAGS} -I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
+	LDFLAGS="${OPT_LDFLAGS} -L$NCURSES_INST/lib" \
 	./configure \
 		-C \
 		--host="$TRIPLE" \
@@ -670,7 +713,7 @@ build_nano() {
 	log "[NANO]   Building (jobs=$MAKE_JOBS)..."
 	make -j"$MAKE_JOBS" $MAKE_V
 
-	"$STRIP" --strip-all src/nano 2>/dev/null || true
+	strip_bin src/nano
 	cp src/nano "$NANO_OUT"
 
 	log "[NANO]   nano: $(du -sh "$NANO_OUT" | cut -f1)"
@@ -696,8 +739,8 @@ build_htop() {
 	log "[HTOP]   Configuring for $TRIPLE..."
 	cd "$HTOP_SRC"
 
-	CFLAGS="${ABI_CFLAGS} -Os -ffunction-sections -fdata-sections -fstack-protector-strong -I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
-	LDFLAGS="-static -Wl,--gc-sections -L$NCURSES_INST/lib" \
+	CFLAGS="${ABI_CFLAGS} ${OPT_CFLAGS} -I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
+	LDFLAGS="${OPT_LDFLAGS} -L$NCURSES_INST/lib" \
 	./configure \
 		-C \
 		--host="$TRIPLE" \
@@ -710,7 +753,7 @@ build_htop() {
 	log "[HTOP]   Building (jobs=$MAKE_JOBS)..."
 	make -j"$MAKE_JOBS" $MAKE_V
 
-	"$STRIP" --strip-all htop 2>/dev/null || true
+	strip_bin htop
 	cp htop "$HTOP_OUT"
 
 	log "[HTOP]   htop: $(du -sh "$HTOP_OUT" | cut -f1)"
@@ -735,7 +778,7 @@ build_libevent() {
 	log "[LIBEVENT] Configuring for $TRIPLE..."
 	cd "$LIBEVENT_SRC"
 
-	CFLAGS="${ABI_CFLAGS} -Os -ffunction-sections -fdata-sections -fstack-protector-strong" \
+	CFLAGS="${ABI_CFLAGS} ${OPT_CFLAGS}" \
 	LDFLAGS="-static" \
 	./configure \
 		-C \
@@ -775,8 +818,8 @@ build_tmux() {
 	cd "$TMUX_SRC"
 	rm -f config.cache
 
-	CFLAGS="${ABI_CFLAGS} -Os -ffunction-sections -fdata-sections -fstack-protector-strong -DHAVE_FORKPTY -I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
-	LDFLAGS="-static -Wl,--gc-sections -L$NCURSES_INST/lib -L$LIBEVENT_INST/lib" \
+	CFLAGS="${ABI_CFLAGS} ${OPT_CFLAGS} -DHAVE_FORKPTY -I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
+	LDFLAGS="${OPT_LDFLAGS} -L$NCURSES_INST/lib -L$LIBEVENT_INST/lib" \
 	LIBEVENT_CFLAGS="-I$LIBEVENT_INST/include" \
 	LIBEVENT_LIBS="-L$LIBEVENT_INST/lib -levent" \
 	NCURSES_CFLAGS="-I$NCURSES_INST/include -I$NCURSES_INST/include/ncursesw" \
@@ -792,7 +835,7 @@ build_tmux() {
 	log "[TMUX]   Building (jobs=$MAKE_JOBS)..."
 	make -j"$MAKE_JOBS" $MAKE_V
 
-	"$STRIP" --strip-all tmux 2>/dev/null || true
+	strip_bin tmux
 	cp tmux "$TMUX_OUT"
 
 	log "[TMUX]   tmux: $(du -sh "$TMUX_OUT" | cut -f1)"

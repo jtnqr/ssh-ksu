@@ -241,7 +241,7 @@ fi
 
 echo "[ZIP] Creating $ZIP_NAME..."
 cd "$STAGE_DIR"
-zip -r9 "$ZIP_PATH" . \
+zip -r9X "$ZIP_PATH" . \
     --exclude "*.DS_Store" \
     --exclude "__MACOSX/*"
 cd "$SCRIPT_DIR"
@@ -274,8 +274,9 @@ echo "║  File:     release/$ZIP_NAME"
 echo "║  Size:     $ZIP_SIZE"
 echo "║  SHA-256:  $CHECKSUM"
 echo "║"
-echo "║  Flash via KernelSU/Magisk Manager or:"
+echo "║  Flash via KernelSU/APatch/Magisk Manager or:"
 echo "║    adb push release/$ZIP_NAME /data/local/tmp/"
-echo "║    adb shell ksud module install /data/local/tmp/$ZIP_NAME"
+echo "║    adb shell su -c 'ksud module install /data/local/tmp/$ZIP_NAME'"
+echo "║    adb shell su -c 'apd module install /data/local/tmp/$ZIP_NAME'"
 echo "║    adb shell su -c 'magisk --install-module /data/local/tmp/$ZIP_NAME'"
 echo "╚════════════════════════════════════════════════════════════════╝"
