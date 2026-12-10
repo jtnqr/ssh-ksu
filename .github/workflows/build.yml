@@ -174,13 +174,20 @@ jobs:
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: "ssh-ksu v${{ steps.meta.outputs.version }}"
-          files: release/${{ steps.meta.outputs.zip_name }}
-          generate_release_notes: true
-          draft: false
-          prerelease: ${{ contains(steps.meta.outputs.version, 'beta') || contains(steps.meta.outputs.version, 'rc') }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          MOD_VERSION: ${{ steps.meta.outputs.version }}
+          ZIP_NAME: ${{ steps.meta.outputs.zip_name }}
+        run: |
+          PRERELEASE_FLAG=""
+          case "$MOD_VERSION" in
+            *beta*|*rc*) PRERELEASE_FLAG="--prerelease" ;;
+          esac
+          # gh release create creates a draft, uploads the asset, and publishes
+          # atomically — required for GitHub immutable releases.
+          # shellcheck disable=SC2086
+          gh release create "$TAG_NAME" "release/${ZIP_NAME}" \
+            --title "ssh-ksu v${MOD_VERSION}" \
+            --generate-notes \
+            $PRERELEASE_FLAG
