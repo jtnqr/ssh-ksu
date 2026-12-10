@@ -3,13 +3,16 @@
 [![GitHub Release](https://img.shields.io/github/v/release/jtnqr/ssh-ksu?color=2563eb&label=latest)](https://github.com/jtnqr/ssh-ksu/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-Statically compiled OpenSSH server and Unix workstation tools for Android 10+ (`arm64-v8a` and `x86_64`) rooted with KernelSU or Magisk, with a built-in WebUI.
+Statically compiled OpenSSH server and Unix workstation tools for Android 10+ (`arm64-v8a` and `x86_64`) rooted with KernelSU, APatch, or Magisk, with a built-in WebUI.
 
 Android does not ship an SSH daemon, a standard POSIX `/etc/passwd` layout, or full GNU terminal tools, and running dynamically linked Linux binaries against Bionic breaks across Android versions and ROMs. `ssh-ksu` runs a self-contained root SSH environment directly at boot, without needing Termux or external shared libraries.
 
+- **Remote access & AI agent automation**: Gives scripts, DevOps workflows, and AI coding agents a persistent root shell plus `rsync`/SFTP over LAN or Tailscale, without leaving USB debugging (ADB) enabled.
+- **Public-key only by default**: Password authentication is disabled out of the box (`PasswordAuthentication no`). Every binary is compiled directly from upstream source tarballs in CI—no prebuilt blobs are committed to this repository.
+
 ## WebUI
 
-Accessible from KernelSU Manager or Magisk Manager.
+Accessible from KernelSU Manager, APatch Manager, or Magisk Manager.
 
 | Dashboard & Quick Connect | Live Logs |
 | :---: | :---: |
@@ -47,11 +50,12 @@ Stock Android lacks `/etc/passwd` and `/etc/resolv.conf`, and SELinux restricts 
 
 Download the universal ZIP from [GitHub Releases](https://github.com/jtnqr/ssh-ksu/releases/latest) (or grab a PR test artifact from GitHub Actions).
 
-- **Manager app**: Open KernelSU Manager or Magisk Manager -> **Modules** -> **Install from storage** -> pick `ssh-ksu-*.zip`, then reboot.
+- **Manager app**: Open KernelSU, APatch, or Magisk Manager -> **Modules** -> **Install from storage** -> pick `ssh-ksu-*.zip`, then reboot.
 - **CLI only (ADB)**:
   ```sh
   adb push ssh-ksu-*.zip /data/local/tmp/
   adb shell "su -c 'ksud module install /data/local/tmp/ssh-ksu-*.zip'"          # KernelSU
+  adb shell "su -c 'apd module install /data/local/tmp/ssh-ksu-*.zip'"           # APatch
   adb shell "su -c 'magisk --install-module /data/local/tmp/ssh-ksu-*.zip'"    # Magisk
   adb reboot
   ```
