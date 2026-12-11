@@ -79,6 +79,10 @@ else
     if ! grep -q "TMUX_TMPDIR" "$SSH_DIR/sshd_config"; then
         printf '\nSetEnv                  TMPDIR=/data/adb/ssh/home/.tmp TMUX_TMPDIR=/data/adb/ssh/home/.tmp\n' >> "$SSH_DIR/sshd_config"
     fi
+    if ! grep -q "^SshdSessionPath" "$SSH_DIR/sshd_config"; then
+        # Must precede any Match block; first occurrence wins.
+        sed -i '1i SshdSessionPath /data/adb/modules/ssh-ksu/system/bin/sshd-session\nSshdAuthPath /data/adb/modules/ssh-ksu/system/bin/sshd-auth' "$SSH_DIR/sshd_config"
+    fi
 fi
 
 # ---------------------------------------------------------------------------

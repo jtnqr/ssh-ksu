@@ -3,6 +3,10 @@
 # Editing /data/adb/ssh/sshd_config persists across module updates.
 # -----------------------------------------------------------------------
 
+# --- Helper binaries (run from the module dir; no mount overlay needed) --
+SshdSessionPath         /data/adb/modules/ssh-ksu/system/bin/sshd-session
+SshdAuthPath            /data/adb/modules/ssh-ksu/system/bin/sshd-auth
+
 # --- Network -----------------------------------------------------------
 Port 22
 AddressFamily any

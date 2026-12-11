@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Set `SshdSessionPath`/`SshdAuthPath` so `sshd` finds `sshd-session` and `sshd-auth` in the module directory instead of `/system/bin`, which is missing when the module mount is unavailable (e.g. NoMount). Existing installs get the two lines added on upgrade.
+
 ## [1.2.2] - 2026-12-10
 
 ### Security
