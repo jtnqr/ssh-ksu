@@ -166,8 +166,8 @@ install -m 644 "$SCRIPT_DIR/etc/common.sh"     "$STAGE_DIR/etc/common.sh"
 install -m 644 "$SCRIPT_DIR/etc/profile"       "$STAGE_DIR/etc/profile"
 
 # ── Binaries ───────────────────────────────────────────────────────────────
-mkdir -p "$STAGE_DIR/system/bin"
-install -m 755 "$SCRIPT_DIR/etc/ksu-status"    "$STAGE_DIR/system/bin/ksu-status"
+mkdir -p "$STAGE_DIR/bin"
+install -m 755 "$SCRIPT_DIR/etc/ksu-status"    "$STAGE_DIR/bin/ksu-status"
 
 if [ "$ARCH_FILTER" = "all" ]; then
     # Fat zip: put in custom_bin/ folders to be extracted by customize.sh
@@ -178,9 +178,9 @@ if [ "$ARCH_FILTER" = "all" ]; then
         done
     done
 else
-    # Single arch zip: put directly in system/bin
+    # Single arch zip: put directly in bin/
     for BIN in sshd sshd-session sshd-auth ssh-keygen rsync bash nano htop tmux; do
-        install -m 755 "$BUILD_DIR/out/$ARCH_FILTER/$BIN" "$STAGE_DIR/system/bin/$BIN"
+        install -m 755 "$BUILD_DIR/out/$ARCH_FILTER/$BIN" "$STAGE_DIR/bin/$BIN"
     done
 fi
 
@@ -213,7 +213,7 @@ BUILD_META="$STAGE_DIR/build_info.txt"
             if [ "$ARCH_FILTER" = "all" ]; then
                 STAGE_BIN="$STAGE_DIR/custom_bin/$ABI/$BIN"
             else
-                STAGE_BIN="$STAGE_DIR/system/bin/$BIN"
+                STAGE_BIN="$STAGE_DIR/bin/$BIN"
             fi
             printf "    %-12s %s\n" "$BIN" "$(du -sh "$STAGE_BIN" | cut -f1)"
         done

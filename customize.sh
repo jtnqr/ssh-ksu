@@ -34,12 +34,12 @@ if [ -d "$MODPATH/custom_bin" ]; then
         abort "ERROR: Unsupported architecture: $ARCH"
     fi
     ui_print "  Extracting binaries for $TARGET_ABI..."
-    cp -f "$MODPATH/custom_bin/$TARGET_ABI/"* "$MODPATH/system/bin/"
+    cp -f "$MODPATH/custom_bin/$TARGET_ABI/"* "$MODPATH/bin/"
     rm -rf "$MODPATH/custom_bin"
 else
     # Single architecture zip, just check if it matches
     # (Assuming arm64 single-arch zip for backward compatibility)
-    if [ "$ARCH" != "arm64" ] && [ ! -f "$MODPATH/system/bin/sshd" ]; then
+    if [ "$ARCH" != "arm64" ] && [ ! -f "$MODPATH/bin/sshd" ]; then
         abort "ERROR: This specific ZIP only includes arm64 binaries (detected: $ARCH)."
     fi
 fi
@@ -57,7 +57,7 @@ fi
 # Set correct permissions on installed binaries.
 # set_perm_recursive: dir owner group dir-perm file-perm [context]
 # ---------------------------------------------------------------------------
-set_perm_recursive "$MODPATH/system/bin" root root 0755 0755 "u:object_r:system_file:s0"
+set_perm_recursive "$MODPATH/bin" root root 0755 0755 "u:object_r:system_file:s0"
 set_perm "$MODPATH/post-fs-data.sh"  root root 0700 "u:object_r:system_file:s0"
 set_perm "$MODPATH/service.sh"       root root 0700 "u:object_r:system_file:s0"
 set_perm "$MODPATH/boot-completed.sh" root root 0700 "u:object_r:system_file:s0"
@@ -68,15 +68,6 @@ set_perm "$MODPATH/sshd_config"      root root 0600 "u:object_r:system_file:s0"
 set_perm "$MODPATH/etc/common.sh"    root root 0644 "u:object_r:system_file:s0"
 set_perm "$MODPATH/etc/profile"      root root 0644 "u:object_r:system_file:s0"
 
-# ---------------------------------------------------------------------------
-# Metamodule notice (KernelSU only; APatch/Magisk mount automatically).
-# ---------------------------------------------------------------------------
-if [ -n "${KSU:-}" ] && [ -z "${APATCH:-}" ]; then
-    ui_print ""
-    ui_print "  NOTE: To use rsync/ssh-keygen from \$PATH, install"
-    ui_print "        a KernelSU metamodule (e.g. meta-overlayfs)."
-    ui_print "  sshd works without a metamodule."
-fi
 ui_print ""
 ui_print "  On first boot, host keys are generated in:"
 ui_print "    /data/adb/ssh/"

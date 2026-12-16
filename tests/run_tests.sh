@@ -48,16 +48,18 @@ else
 fi
 
 log_info "Checking default shell, home, and daemon configuration consistency..."
-SSHD_SHELL_PATH="/data/adb/modules/ssh-ksu/system/bin/bash"
+SSHD_SHELL_PATH="/data/adb/modules/ssh-ksu/bin/bash"
 SSHD_HOME_PATH="/data/adb/ssh/home"
 
-if grep -q "$SSHD_SHELL_PATH" build/build.sh; then
+if grep -q 'MODULE_ID="ssh-ksu"' build/build.sh \
+    && grep -q '\$MODULE_INSTALL_DIR/bin/bash' build/build.sh; then
     log_pass "build.sh has default shell path matching module directory."
 else
     log_fail "build.sh has incorrect default shell path!"
 fi
 
-if grep -q "$SSHD_SHELL_PATH" etc/common.sh; then
+if grep -q 'MODULE_DIR="${MODDIR:-/data/adb/modules/ssh-ksu}"' etc/common.sh \
+    && grep -q 'SSHD_SHELL="$MODULE_DIR/bin/bash"' etc/common.sh; then
     log_pass "etc/common.sh uses correct default shell path."
 else
     log_fail "etc/common.sh uses incorrect default shell path!"
@@ -67,6 +69,19 @@ if grep -q "$SSHD_HOME_PATH" etc/common.sh; then
     log_pass "etc/common.sh uses correct home directory path."
 else
     log_fail "etc/common.sh uses incorrect home directory path!"
+fi
+
+if grep -q '/data/adb/modules/ssh-ksu/bin/ksu-status' etc/profile \
+    && ! grep -q '/system/bin/ksu-status' etc/profile; then
+    log_pass "etc/profile runs ksu-status from the module bin dir."
+else
+    log_fail "etc/profile still looks for ksu-status under /system/bin!"
+fi
+
+if grep -q 's|/system/bin/ksu-status|/data/adb/modules/ssh-ksu/bin/ksu-status|g' post-fs-data.sh; then
+    log_pass "post-fs-data migrates old ksu-status path in .bash_profile."
+else
+    log_fail "post-fs-data does not migrate the ksu-status path in existing profiles!"
 fi
 
 if grep -q 'SSHD_BIN.*-f.*-D -e' etc/common.sh; then
@@ -206,6 +221,51 @@ EOF
 
     # Cleanup
     rm -rf "$TEST_DIR"
+fi
+
+# OpenSSH helper paths (sshd-session / sshd-auth)
+log_info "Checking OpenSSH helper path handling..."
+if grep -q '^[[:space:]]*SshdSessionPath' sshd_config \
+    || grep -q '^[[:space:]]*SshdAuthPath' sshd_config; then
+    log_fail "sshd_config overrides helper paths; the build should own them."
+else
+    log_pass "sshd_config leaves helper paths to the compiled default."
+fi
+
+if grep -q 'libexecdir="$MODULE_INSTALL_DIR/bin"' build/build.sh; then
+    log_pass "build.sh compiles OpenSSH helper paths into the module dir."
+else
+    log_fail "build.sh still compiles a /system/bin libexecdir!"
+fi
+
+if grep -q 'verify_sshd_helpers' etc/common.sh \
+    && grep -q 'if ! verify_sshd_helpers' etc/common.sh; then
+    log_pass "etc/common.sh preflights both helpers before launching sshd."
+else
+    log_fail "etc/common.sh does not preflight the sshd helpers!"
+fi
+
+if grep -rq "pid unknown" service.sh boot-completed.sh 2>/dev/null; then
+    log_fail "A lifecycle script still logs 'pid unknown' after a launch attempt!"
+else
+    log_pass "Lifecycle scripts log a start only after a verified pid."
+fi
+
+# Compiled-in paths, when a build is present
+if command -v strings >/dev/null 2>&1 && ls build/out/*/sshd >/dev/null 2>&1; then
+    for SSHD_BIN in build/out/*/sshd; do
+        ABI_NAME="$(basename "$(dirname "$SSHD_BIN")")"
+        SSHD_STRINGS_FILE="$(mktemp)"
+        strings "$SSHD_BIN" > "$SSHD_STRINGS_FILE" 2>/dev/null || true
+        if grep -qx '/data/adb/modules/ssh-ksu/bin/sshd-session' "$SSHD_STRINGS_FILE"; then
+            log_pass "Built $ABI_NAME sshd resolves sshd-session from the module dir."
+        else
+            log_fail "Built $ABI_NAME sshd still resolves sshd-session from /system/bin!"
+        fi
+        rm -f "$SSHD_STRINGS_FILE"
+    done
+else
+    log_info "No build output found; skipping compiled-path check (run build/verify.sh)."
 fi
 
 echo -e "\n${W}=============================================================================${N}"

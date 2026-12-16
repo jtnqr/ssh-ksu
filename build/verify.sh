@@ -105,6 +105,27 @@ check_abi() {
         fi
     done
 
+    # Compiled-in helper paths (module dir, never /system/bin)
+    # sshd re-execs these before writing its pid file; a /system/bin default
+    # fails with "sshd-session does not exist or is not executable".
+    if [ -f "$OUT_DIR/$ABI/sshd" ]; then
+        SSHD_BIN_PATH="$OUT_DIR/$ABI/sshd"
+        SSHD_STRINGS="$(mktemp)"
+        strings "$SSHD_BIN_PATH" > "$SSHD_STRINGS" 2>/dev/null || true
+        if grep -qx '/data/adb/modules/ssh-ksu/bin/sshd-session' "$SSHD_STRINGS" \
+            && grep -qx '/data/adb/modules/ssh-ksu/bin/sshd-auth' "$SSHD_STRINGS" \
+            && ! grep -q '/data/adb/modules/ssh-ksu/system/' "$SSHD_STRINGS" \
+            && ! grep -qx '/system/bin/sshd-session' "$SSHD_STRINGS"; then
+            echo "[PASS] sshd re-exec paths point at the module dir"
+            PASS=$((PASS+1))
+        else
+            echo "[FAIL] sshd re-exec paths are not the module dir:"
+            grep -E 'sshd-session|sshd-auth' "$SSHD_STRINGS" | sed 's/^/       /'
+            FAIL=$((FAIL+1))
+        fi
+        rm -f "$SSHD_STRINGS"
+    fi
+
     echo "---"
     echo "  PASS=$PASS  FAIL=$FAIL"
     [ "$FAIL" -eq 0 ] && echo "  ✓ All checks passed for $ABI" || echo "  ✗ Fix failures before flashing!"

@@ -21,12 +21,12 @@ sleep 10
 if ! is_sshd_running; then
     rm -f "$SSHD_PID"
     log "[ssh-ksu] boot-completed: sshd not running — starting now."
-    launch_sshd_daemon
 
-    if is_sshd_running; then
-        log "[ssh-ksu] boot-completed: sshd launched successfully (pid=$(cat "$SSHD_PID" 2>/dev/null))."
+    if launch_sshd_daemon; then
+        log "[ssh-ksu] boot-completed: sshd started (pid=$(cat "$SSHD_PID" 2>/dev/null))."
     else
-        log "[ssh-ksu] boot-completed: sshd launched (pid unknown)."
+        log "[ssh-ksu] boot-completed: sshd did not start"
+        log_sshd_failure
     fi
 else
     log "[ssh-ksu] boot-completed: sshd healthy (pid=$(cat "$SSHD_PID" 2>/dev/null))."

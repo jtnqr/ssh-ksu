@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------------------
 # Path
 # ---------------------------------------------------------------------------
-export PATH=/data/adb/modules/ssh-ksu/system/bin:/system/bin:/system/xbin:/data/adb/ssh/bin:$PATH
+export PATH=/data/adb/modules/ssh-ksu/bin:/system/bin:/system/xbin:/data/adb/ssh/bin:$PATH
 
 # ---------------------------------------------------------------------------
 # Environment
@@ -42,4 +42,4 @@ fi
 # ---------------------------------------------------------------------------
 # Device status on login
 # ---------------------------------------------------------------------------
-[ -x /system/bin/ksu-status ] && /system/bin/ksu-status
+[ -x /data/adb/modules/ssh-ksu/bin/ksu-status ] && /data/adb/modules/ssh-ksu/bin/ksu-status

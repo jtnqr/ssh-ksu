@@ -313,7 +313,7 @@ async function loadAboutInfo() {
   if (aboutLoaded) return;
 
   const cmd = `
-BIN_DIR="${MOD_DIR}/system/bin"
+BIN_DIR="${MOD_DIR}/bin"
 echo "ARCH:$(uname -m 2>/dev/null || echo unknown)"
 echo "SSHD:$($BIN_DIR/sshd -V 2>&1 || echo unknown)"
 echo "BASH:$($BIN_DIR/bash --version 2>&1 | head -n 1 || echo unknown)"

@@ -2,14 +2,31 @@
 # etc/common.sh — Shared POSIX helpers for ssh-ksu Android lifecycle scripts.
 # Sourced by service.sh, boot-completed.sh, and action.sh.
 
-SSH_DIR="/data/adb/ssh"
-SSHD_BIN="${MODDIR:-/data/adb/modules/ssh-ksu}/system/bin/sshd"
-KEYGEN_BIN="${MODDIR:-/data/adb/modules/ssh-ksu}/system/bin/ssh-keygen"
-SSHD_SHELL="/data/adb/modules/ssh-ksu/system/bin/bash"
+SSH_DIR="${SSH_DIR:-/data/adb/ssh}"
+MODULE_DIR="${MODDIR:-/data/adb/modules/ssh-ksu}"
+SSHD_BIN="$MODULE_DIR/bin/sshd"
+SSHD_SESSION_BIN="$MODULE_DIR/bin/sshd-session"
+SSHD_AUTH_BIN="$MODULE_DIR/bin/sshd-auth"
+KEYGEN_BIN="$MODULE_DIR/bin/ssh-keygen"
+SSHD_SHELL="$MODULE_DIR/bin/bash"
 SSHD_HOME="/data/adb/ssh/home"
 SSHD_CONFIG="$SSH_DIR/sshd_config"
 SSHD_LOG="$SSH_DIR/sshd.log"
 SSHD_PID="$SSH_DIR/sshd.pid"
+
+# The log and pid file hold command lines and paths. sshd and the launch
+# pipeline can create them world-readable, so force root-only access.
+if [ -d "$SSH_DIR" ]; then
+    if [ ! -f "$SSHD_LOG" ]; then
+        (umask 077 && : > "$SSHD_LOG") 2>/dev/null || true
+    fi
+    if [ -f "$SSHD_LOG" ]; then
+        chmod 600 "$SSHD_LOG" 2>/dev/null || true
+    fi
+    if [ -f "$SSHD_PID" ]; then
+        chmod 600 "$SSHD_PID" 2>/dev/null || true
+    fi
+fi
 
 log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$SSHD_LOG"
@@ -19,6 +36,23 @@ is_sshd_running() {
     [ -f "$SSHD_PID" ] || return 1
     _pid="$(cat "$SSHD_PID" 2>/dev/null)"
     [ -n "$_pid" ] && [ -d "/proc/$_pid" ] && grep -q "sshd" "/proc/$_pid/cmdline" 2>/dev/null
+}
+
+# Fail loudly before launching if sshd cannot re-exec its helpers. The paths are
+# compiled into the listener, so there is no config override to check.
+verify_sshd_helpers() {
+    _missing=0
+    for _helper in "$SSHD_SESSION_BIN" "$SSHD_AUTH_BIN"; do
+        if [ ! -x "$_helper" ]; then
+            log "[ssh-ksu] preflight: $_helper is missing or not executable"
+            _missing=1
+        fi
+    done
+    return "$_missing"
+}
+
+log_sshd_failure() {
+    log "[ssh-ksu] sshd failed to start; see $SSHD_LOG"
 }
 
 set_module_status() {
@@ -141,7 +175,7 @@ generate_host_key() {
 
     # shellcheck disable=SC2086
     HOME="$SSHD_HOME" USER=root run_in_etc_ns ssh-keygen "$_tmp_pw" 0 0 \
-        "$KEYGEN_BIN" -t "$_type" $_extra_args -f "$_path" -N ''
+        "$KEYGEN_BIN" -q -t "$_type" $_extra_args -f "$_path" -N ''
 
     rm -f "$_tmp_pw"
     if [ -f "$_path" ]; then
@@ -158,8 +192,14 @@ generate_host_key() {
 
 launch_sshd_daemon() {
     ensure_ssh_home
-    set_module_status Running
     write_musl_passwd "$SSH_DIR/passwd"
+
+    # sshd re-execs sshd-session/sshd-auth before writing its pid file, so a
+    # missing helper has to be reported here, not inferred from a missing pid.
+    if ! verify_sshd_helpers; then
+        set_module_status Stopped
+        return 1
+    fi
 
     mkdir -p /dev/empty
     chown 0:0 /dev/empty 2>/dev/null
@@ -179,6 +219,16 @@ launch_sshd_daemon() {
         _pid="$(pgrep -f "$SSHD_BIN" 2>/dev/null | head -1)"
         [ -n "$_pid" ] && echo "$_pid" > "$SSHD_PID"
     fi
+
+    if is_sshd_running; then
+        # sshd creates the pid file itself (mode 644); tighten it after launch.
+        chmod 600 "$SSHD_PID" 2>/dev/null || true
+        set_module_status Running
+        return 0
+    fi
+
+    set_module_status Stopped
+    return 1
 }
 
 stop_sshd_daemon() {

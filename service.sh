@@ -24,12 +24,10 @@ rm -f "$SSHD_PID"
 generate_host_key ed25519 "$SSH_DIR/ssh_host_ed25519_key"
 
 # Launch sshd inside isolated /system/etc mount namespace
-launch_sshd_daemon
-
-if is_sshd_running; then
-    log "[ssh-ksu] sshd launched successfully (pid=$(cat "$SSHD_PID" 2>/dev/null))."
+if launch_sshd_daemon; then
+    log "[ssh-ksu] sshd started (pid=$(cat "$SSHD_PID" 2>/dev/null))."
 else
-    log "[ssh-ksu] sshd launched (pid unknown)."
+    log_sshd_failure
 fi
 
 # Magisk does not run boot-completed.sh; generate RSA-4096 key asynchronously

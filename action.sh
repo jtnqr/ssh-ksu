@@ -19,7 +19,11 @@ start_sshd() {
         exit 1
     fi
 
-    launch_sshd_daemon
+    if ! launch_sshd_daemon; then
+        log_sshd_failure
+        echo "ERROR: sshd failed to start. See /data/adb/ssh/sshd.log."
+        exit 1
+    fi
     log "[ssh-ksu] sshd manually launched via action."
 }
 

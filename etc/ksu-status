@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # ksu-status — Android device status (battery + thermal)
-# Installed at /system/bin/ksu-status by ssh-ksu module.
+# Installed at /data/adb/modules/ssh-ksu/bin/ksu-status by ssh-ksu module.
 # Safe to call from any POSIX shell; uses only dumpsys + awk.
 
 BATT=$(dumpsys battery 2>/dev/null | grep -E '^ *level:' | awk '{print $2}' | tr -d '\r')

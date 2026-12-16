@@ -42,6 +42,12 @@ SRC_DIR="$BUILD_DIR/src"
 TC_DIR="$BUILD_DIR/toolchains"
 OUT_DIR="$SCRIPT_DIR/out"
 
+# Where the module is installed on device. Any absolute path compiled into a
+# binary (login shell, OpenSSH re-exec helpers) must point here: the module
+# keeps its binaries in its own dir and mounts nothing into /system.
+MODULE_ID="ssh-ksu"
+MODULE_INSTALL_DIR="/data/adb/modules/$MODULE_ID"
+
 # shellcheck source=versions.env
 . "$SCRIPT_DIR/versions.env"
 
@@ -436,7 +442,7 @@ build_openssh() {
 	cd "$OPENSSH_SRC"
 
 	# Force bash as the default login shell, ignoring Android's /etc/passwd
-	sed -i 's|copy->pw_shell = xstrdup(pw->pw_shell == NULL ? "" : pw->pw_shell);|copy->pw_shell = xstrdup("/data/adb/modules/ssh-ksu/system/bin/bash");|' misc.c
+	sed -i "s|copy->pw_shell = xstrdup(pw->pw_shell == NULL ? \"\" : pw->pw_shell);|copy->pw_shell = xstrdup(\"$MODULE_INSTALL_DIR/bin/bash\");|" misc.c
 
 	# musl provides full POSIX libc — no stubs, no shims, no ac_cv overrides.
 	# -Os:   size-optimised (smaller = faster mmap load on device)
@@ -456,6 +462,9 @@ build_openssh() {
         -fno-lto"
     local OPENSSH_LIBS="-lcrypto -lz"
 
+    # --libexecdir decides where sshd looks for sshd-session and sshd-auth.
+    # It must be the module's own bin dir: the daemon re-execs those helpers
+    # before it writes its pid file, so a wrong path is a silent startup failure.
     CFLAGS="$OPENSSH_CFLAGS" LDFLAGS="-L. -L./openbsd-compat $OPENSSH_LDFLAGS" \
     ./configure \
         -C \
@@ -477,7 +486,7 @@ build_openssh() {
         --disable-wtmp \
         --disable-wtmpx \
         --disable-pututxline \
-        --libexecdir=/system/bin \
+        --libexecdir="$MODULE_INSTALL_DIR/bin" \
         --with-privsep-user=root \
         --with-privsep-path=/dev/empty \
         --with-sandbox=no

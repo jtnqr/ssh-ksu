@@ -99,8 +99,12 @@ else
         sed -i 's|export HOME=/data/adb/ssh$|export HOME=/data/adb/ssh/home|g' "$SSH_DIR/home/.bash_profile"
     fi
     # Ensure module binaries path is in PATH
-    if ! grep -q "/data/adb/modules/ssh-ksu/system/bin" "$SSH_DIR/home/.bash_profile"; then
-        sed -i 's|export PATH=|export PATH=/data/adb/modules/ssh-ksu/system/bin:|g' "$SSH_DIR/home/.bash_profile"
+    # Binaries live outside system/ since 1.3.0; relocate older PATH entries first.
+    sed -i 's|/data/adb/modules/ssh-ksu/system/bin|/data/adb/modules/ssh-ksu/bin|g' "$SSH_DIR/home/.bash_profile"
+    sed -i 's|/system/bin/ksu-status|/data/adb/modules/ssh-ksu/bin/ksu-status|g' "$SSH_DIR/home/.bash_profile"
+    # Prepend the module bin dir once; keep user edits intact.
+    if ! grep -q "/data/adb/modules/ssh-ksu/bin" "$SSH_DIR/home/.bash_profile"; then
+        sed -i 's|export PATH=|export PATH=/data/adb/modules/ssh-ksu/bin:|g' "$SSH_DIR/home/.bash_profile"
     fi
     # Ensure TMPDIR/TMUX_TMPDIR are exported for tmux on Android
     if ! grep -q "TMUX_TMPDIR" "$SSH_DIR/home/.bash_profile"; then

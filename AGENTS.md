@@ -66,7 +66,7 @@ bash tests/run_tests.sh
 ```
 This QA suite runs automated checks:
 1. **Syntax Checks**: Validates POSIX/Bash syntax of all core scripts (`service.sh`, `boot-completed.sh`, `action.sh`, `customize.sh`, `uninstall.sh`, and `build/build.sh`) using `bash -n`.
-2. **Consistency Checks**: Confirms that module identifier paths and the default shell (`/data/adb/modules/ssh-ksu/system/bin/bash`) are fully aligned across all scripts.
+2. **Consistency Checks**: Confirms that module identifier paths and the default shell (`/data/adb/modules/ssh-ksu/bin/bash`) are fully aligned across all scripts.
 3. **Mount Simulation**: Runs a virtual mount namespace simulation. If the environment supports it (via native root or user namespace `unshare -m`), it runs a mock setup using a custom `tmpfs` over `/dev` to confirm that overlayfs pre-mount writes and tmpfs fallbacks configure `passwd` and `resolv.conf` correctly. If `unshare` is restricted by the kernel (e.g., inside restricted unprivileged container environments), the suite automatically issues a warning and falls back to a graceful mock bypass instead of hard-failing the suite.
 
 ---
